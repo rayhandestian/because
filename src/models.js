@@ -157,15 +157,49 @@ export function installModels(rt) {
       const byValue = new SafeMap();
       for (let i = o.length - 1; i >= 0; i--) { const l = byValue.get(o[i]); if (l) l.push(xs[i]); else byValue.set(o[i], [xs[i]]); }
       const find = v => { const l = byValue.get(v); return l ? l[l.length - 1] || io : io; };
-      const cmp = fnInfo.has(args[0]) ? callback(s, args[0], a => [find(a[0]), find(a[1])]) : args[0];
+      const told = [];
+      let bad = 0; // the first answer that is no answer
+      const cmp = fnInfo.has(args[0]) ? callback(s, args[0], a => [find(a[0]), find(a[1])], (id, v) => { told.push(id); if (!bad && (typeof v !== 'number' || v !== v)) bad = id; }) : args[0];
       const r = run(s, f, o, args.length ? [cmp] : [], io, ids);
-      const order = nodeX(s + 1, 0, 0, [io, ...ids], r);
+      const order = nodeX(s + 1, 0, 0, [io, ...ids, ...told.slice(0, 300)], r);
       const sh = shadowOf(r);
+      if (bad) (rt.badCompare || (rt.badCompare = new Map())).set(order, bad);
       for (let i = 0; i < r.length; i++) { const l = byValue.get(r[i]); sh.ids[i] = (l && l.pop()) || 0; }
       sh.moved = order;
       B.t = order;
       return r;
     });
+  }
+
+  // the same for arrays of numbers
+  const TA = typeof Uint8Array !== 'undefined' ? Object.getPrototypeOf(Uint8Array) : null;
+  if (TA) {
+    model(TA.from, (s, f, o, io, args, ids) => {
+      if (typeof o !== 'function' || fnInfo.has(o)) return native(s, f, o, io, args, ids);
+      const src = args[0], got = [];
+      const cb = fnInfo.has(args[1]) ? callback(s, args[1], a => [(isArray(src) && lookup(src, a[1], a[0])) || ids[0], 0], id => { got.push(id); }) : args[1];
+      const r = run(s, f, o, cb === undefined ? args : [src, cb, args[2]], io, ids);
+      const sh = shadowOf(r);
+      for (let i = 0; i < r.length; i++) sh.ids[i] = got[i] || (isArray(src) && lookup(src, i, src[i])) || ids[0];
+      return res(s, io, ids, r);
+    });
+    model(TA.prototype.map, (s, f, o, io, args, ids) => {
+      if (!fnInfo.has(args[0])) return native(s, f, o, io, args, ids);
+      const got = [];
+      const r = run(s, f, o, [callback(s, args[0], a => [lookup(o, a[1], a[0]) || io, 0, io], id => { got.push(id); }), ...args.slice(1)], io, ids);
+      const sh = shadowOf(r); for (let i = 0; i < r.length; i++) sh.ids[i] = got[i] || 0;
+      return res(s, io, ids, r);
+    });
+    for (const n of ['fill', 'set', 'slice']) {
+      const f = TA.prototype[n];
+      model(f, (s, _f, o, io, args, ids) => {
+        const from = n === 'slice' ? [] : null;
+        const r = run(s, f, o, args, io, ids);
+        const sh = shadowOf(o);
+        if (n === 'fill') { const id = node(s + 2, ids[0], io, 0, args[0]); const a = +args[1] || 0, b = args[2] === undefined ? o.length : +args[2]; for (let i = a < 0 ? o.length + a : a; i < (b < 0 ? o.length + b : b); i++) sh.set(i, id); } else if (n === 'set') { const off = +args[1] || 0; if (args[0] && args[0].length < 100000) for (let i = 0; i < args[0].length; i++) sh.set(off + i, lookup(args[0], i, args[0][i]) || ids[0]); } else if (from && r.length < 100000) { const a = +args[0] || 0, k = a < 0 ? Math.max(0, o.length + a) : a, rs = shadowOf(r); for (let i = 0; i < r.length; i++) rs.ids[i] = lookup(o, k + i, r[i]) || io; }
+        return res(s, io, ids, r, n === 'fill' ? io : 0);
+      });
+    }
   }
 
   // Array.from, Array.of, Object.*

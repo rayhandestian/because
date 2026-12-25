@@ -5,7 +5,7 @@ import { instrument } from '../instrument.js';
 import { createRuntime } from '../runtime.js';
 import { createWhy } from '../why.js';
 import { charOrigin } from '../chars.js';
-import { sentence, whenText } from '../text.js';
+import { sentence, whenText, way } from '../text.js';
 import { show } from '../show.js';
 import { installCanvas } from './canvas.js';
 import { installDom } from './dom.js';
@@ -104,6 +104,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
       when: whenText(s, steps[i - 1]).replace(/^, /, ''),
       marks: (s.marks || []).filter(m => m.ast).map(m => ({ start: m.start, end: m.end, text: m.text, id: m.id || 0, odd: !!m.odd, literal: !!m.literal, color: colorOf(m.v) })),
       more: s.more || null, followed: s.followed || 0, color: colorOf(s.value),
+      way: s.file ? way(s, steps[i - 1], false).map(h => ({ file: h.file.id, line: h.line, start: h.start, end: h.end, text: h.text })) : [],
       pieces: s.pieces ? s.pieces.slice(-60).map(p => ({ id: p.id, text: show(p.v, 16) })) : null, count: s.count || 0,
     }));
   }

@@ -96,6 +96,7 @@ class Writer {
     let dirs = '';
     while (i < ast.body.length && ast.body[i].directive !== undefined) dirs += this.raw(ast.body[i++]).replace(/;?$/, ';');
     this.exports = [];
+    this.forwards = []; // [name, file, name there]
     this.first = '';
     const reg = this.hoisted(root);
     let body = '';
@@ -105,7 +106,7 @@ class Writer {
     pre += `${B}.go(${fsite});`;
     if (root.kind === 'module') {
       const ex = this.exports.map(([out, id]) => `${JSON.stringify(out)}:()=>${id}`).join(',');
-      pre += `${B}.ex(${this.file.id},{${ex}});`;
+      pre += `${B}.ex(${fsite},{${ex}},${JSON.stringify(this.forwards)});`;
     }
     const code = dirs + pre + this.first + reg + body;
     if (head) return head + '\n' + this.lines(code, 2);
@@ -308,7 +309,7 @@ class Writer {
   }
 
   // Run something as the program wrote it, without looking inside.
-  asis(node) { return `${this.B}.na(${this.site('NATIVE', node)},(${this.raw(node)}),0)`; }
+  asis(node) { const s = this.site('NATIVE', node); return `${this.B}.na(${s},(${this.B}.nx(${s}),${this.raw(node)}),0)`; }
 
   logical(node, op, [l, il], right) {
     const { B, T, K } = this;
@@ -332,6 +333,7 @@ class Writer {
       return `${B}.un(${s},typeof ${a.name},-${s})`;
     }
     const [v, i] = this.V(a);
+    if (node.operator === '-' || node.operator === '+' || node.operator === '~') return `${B}.${{ '-': 'neg', '+': 'pos', '~': 'not' }[node.operator]}(${s},${v},${i})`;
     return `${B}.un(${s},${node.operator}${/\w/.test(node.operator) ? ' ' : ''}(${v}),${i})`;
   }
 
@@ -417,7 +419,7 @@ class Writer {
       const v = this.temp(), i = this.temp();
       const [rv, ri] = this.V(node.right);
       const d = this.pattern(l, v, i, 'assign');
-      return `(${v}=${rv},${i}=${ri},${d.zero}${d.code}=${v}${d.after},${B}.v(${v},${i}))`;
+      return `(${v}=${rv},${i}=${ri},${d.zero}${d.code}=${B}.ds(${this.site('SPREAD', l)},${v},${i},${l.type === 'ArrayPattern' ? 1 : 0})${d.after},${B}.v(${v},${i}))`;
     }
     if (l.type === 'Identifier') {
       const b = l.binding, x = l.name;
@@ -619,11 +621,11 @@ class Writer {
     out += '`';
     let tag = node.tag;
     let tagCode;
-    if (tag.type === 'MemberExpression' && tag.object.type !== 'Super' && tag.property.type !== 'PrivateIdentifier') {
+    if (tag.type === 'MemberExpression' && !/^(Super|Identifier|ThisExpression)$/.test(tag.object.type) && tag.property.type !== 'PrivateIdentifier') {
       tagCode = `(${this.E(tag.object)})${tag.computed ? `[${this.E(tag.property)}]` : '.' + tag.property.name}`;
     } else if (tag.type === 'Identifier' || tag.type === 'MemberExpression') tagCode = this.raw(tag);
     else tagCode = `(${this.E(tag)})`;
-    return `(${t}=[],${B}.na(${s},${tagCode}${out},0,${t}))`;
+    return `(${t}=[],${B}.na(${s},(${B}.nx(${s}),${tagCode}${out}),0,${t}))`;
   }
 
   object(node) {
@@ -734,7 +736,7 @@ class Writer {
         head += `if(${v}===${B}.H){${v}=${dv};${id}=${di}}else ${id}=${B}.pa(${a},${i},${ps},${v});`;
       } else head += `${id}=${rest ? `${B}.ra(${a},${i},${ps},${v})` : `${B}.pa(${a},${i},${ps},${v})`};`;
       const d = this.pattern(pat, v, id, 'var');
-      head += `${d.zero ? d.zero.slice(0, -1) + ';' : ''}var ${d.code}=${v}${d.after};`;
+      head += `${d.zero ? d.zero.slice(0, -1) + ';' : ''}var ${d.code}=${B}.ds(${this.site('SPREAD', pat)},${v},${id},${pat.type === 'ArrayPattern' ? 1 : 0})${d.after};`;
       return (rest ? '...' : '') + v + (p.type === 'AssignmentPattern' ? `=${B}.H` : '');
     }).join(',');
 
@@ -748,7 +750,9 @@ class Writer {
       const last = st[st.length - 1];
       if (!last || (last.type !== 'ReturnStatement' && last.type !== 'ThrowStatement')) {
         const e = this.site('FNEND', node);
-        main += ctx.async ? `${B}.ae(${cell},-${e});` : `${this.T}=-${e};`;
+        // where some paths return a value and this one did not, how we got here matters
+        const id = returnsValue(node.body) ? `${B}.fe(${e})` : `-${e}`;
+        main += ctx.async ? `${B}.ae(${cell},${id});` : `${this.T}=${id};`;
       }
     } else {
       const [v, i] = this.V(node.body);
@@ -1039,7 +1043,9 @@ class Writer {
       }
       case 'WithStatement': return `${nl}${this.raw(node)};`;
       case 'ImportDeclaration': return nl + this.raw(node).replace(/;?$/, ';');
-      case 'ExportAllDeclaration': return nl + this.raw(node).replace(/;?$/, ';');
+      case 'ExportAllDeclaration':
+        if (!node.exported) this.forwards.push(['*', node.source.value, '*']);
+        return nl + this.raw(node).replace(/;?$/, ';');
       case 'ExportNamedDeclaration': return nl + this.exportNamed(node);
       case 'ExportDefaultDeclaration': return nl + this.exportDefault(node);
     }
@@ -1057,7 +1063,7 @@ class Writer {
         const [rv, ri] = this.V(d.init);
         const p = this.pattern(d.id, v, i, node.kind);
         const zero = p.zero;
-        return `${nl}${p.code}=(${v}=${rv},${i}=${ri},${zero}${v})${p.after}`;
+        return `${nl}${p.code}=(${v}=${rv},${i}=${ri},${zero}${B}.ds(${this.site('SPREAD', d.id)},${v},${i},${d.id.type === 'ArrayPattern' ? 1 : 0}))${p.after}`;
       }
       const x = d.id.name, b = d.id.binding, id = this.idOf(b);
       if (!d.init) {
@@ -1135,17 +1141,19 @@ class Writer {
     }
     const carries = [...this.jumps(node.body)].some(j => j !== 'c');
     const end = this.jumps(node).size ? '' : `${K}=${k}`;
-    return `{${k}=${K};${n}=0;${labels}for${node.await ? ' await' : ''}(${head} ${isOf ? 'of' : 'in'} (${src}=${rv},${isrc}=${ri},${src})){`
+    return `{${k}=${K};${n}=0;${labels}for${node.await ? ' await' : ''}(${head} ${isOf ? 'of' : 'in'} (${src}=${rv},${isrc}=${ri},${B}.e0(${s},${src},${isrc},${isOf && !node.await ? 1 : 0}))){`
       + `${B}.it(${s},${isrc},${carries ? -1 : k},++${n});${first}${this.block(node.body)}}${end}}`;
   }
 
   // ---- modules -----------------------------------------------------------------------------------------------------
 
   exportNamed(node) {
+    if (node.source) for (const s of node.specifiers) this.forwards.push([keyName(s.exported), node.source.value, keyName(s.local)]);
     if (node.source) return this.raw(node).replace(/;?$/, ';');
     if (!node.declaration) {
       for (const s of node.specifiers) {
         const b = s.local.binding;
+        if (b && b.kind === 'import') { const i = b.node; this.forwards.push([keyName(s.exported), b.decl.source.value, i.type === 'ImportDefaultSpecifier' ? 'default' : i.type === 'ImportNamespaceSpecifier' ? '*' : keyName(i.imported)]); }
         if (b && b.kind !== 'import') this.exports.push([keyName(s.exported), this.idOf(b)]);
       }
       return this.raw(node).replace(/;?$/, ';');
@@ -1199,6 +1207,16 @@ function isFresh(n) {
     case 'TemplateLiteral': return n.expressions.length > 0;
     case 'UnaryExpression': return !isLiteral(n);
     case 'ChainExpression': return true;
+  }
+  return false;
+}
+function returnsValue(n) {
+  if (!n) return false;
+  if (n.type === 'ReturnStatement') return !!n.argument;
+  if (/Function|Class|Expression$/.test(n.type)) return false;
+  for (const k of ['body', 'consequent', 'alternate', 'block', 'handler', 'finalizer', 'cases']) {
+    const v = n[k];
+    if (Array.isArray(v) ? v.some(returnsValue) : v && returnsValue(v)) return true;
   }
   return false;
 }

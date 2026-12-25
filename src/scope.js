@@ -279,7 +279,7 @@ export function analyse(ast, sourceType) {
       }
       continue;
     }
-    if (write) b.writes++;
+    if (write) { b.writes++; (b.writeNodes || (b.writeNodes = [])).push(node); }
     const p = node.parent;
     if (!(p.type === 'CallExpression' && p.callee === node)) b.escapes = true;
   }

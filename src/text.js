@@ -11,6 +11,8 @@ export function tell(steps, { color = false, name = f => f.name, indent = '  ', 
       const again = prev && prev.file === st.file && prev.from === st.from && prev.to === st.to && st.marks.every(m => prev.marks.some(p => p.start === m.start) || !m.odd);
       out.push(indent + c.dim(`${name(st.file)}:${st.line}${whenText(st, prev)}`));
       if (!again) for (const l of excerpt(st, c, maxLines)) out.push(indent + '  ' + l);
+      const via = way(st, prev, again);
+      if (via.length) out.push(...wrap(`by way of ${via.map(h => `${name(h.file)}:${h.line} \`${h.text}\``).join(', ')}`, 96).map(l => indent + '  ' + c.dim(l)));
       if (st.note) out.push(...wrap(st.note, 92).map((l, i) => indent + '  ' + (i ? '   ' : '→  ') + l));
       if (st.more) for (const m of st.more) out.push(indent + c.dim(`(${m.text})`));
     }
@@ -21,6 +23,11 @@ export function tell(steps, { color = false, name = f => f.name, indent = '  ', 
   return out.join('\n');
 }
 
+// The places a value passed through on its way here, leaving out lines that are shown anyway.
+export function way(st, prev, again) {
+  const hops = (st.hops || []).filter(h => !(h.file === st.file && h.line === st.line && !again) && !(prev && prev.file === h.file && prev.line === h.line));
+  return hops.length > 4 ? [...hops.slice(0, 2), ...hops.slice(-2)] : hops;
+}
 export function sentence(st) {
   return st.title.replace(/^(this|the|it|an|a|line|nothing|these|there)\b/, w => w[0].toUpperCase() + w.slice(1));
 }

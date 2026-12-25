@@ -143,7 +143,10 @@ export function createWhy(rt) {
     if (v === Infinity || v === -Infinity) return by(l => Math.abs(l.v) === Infinity) || (n.operator && n.operator[0] === '/' && by(l => l.role === 'right')) || open[0];
     if (typeof v === 'string' && oddness(v)) { const o = open.slice().sort((a, b) => oddness(b.v) - oddness(a.v))[0]; if (oddness(o.v) || isObj(o.v)) return o; }
     if (v === undefined || v === null) return by(l => l.v === undefined || l.v === null) || open.find(l => l.role === 'object') || open[0];
-    const live = open.filter(l => { const t = trail(l.id); return t.row && !t.row.fixed; });
+    const strange = open.filter(l => oddness(l.v) > 2);
+    if (strange.length) return strange.reduce((a, b) => (oddness(b.v) > oddness(a.v) ? b : a));
+    // something that is simply written in the program explains little, unless a function chose to return it
+    const live = open.filter(l => { const t = trail(l.id); return t.row && (!t.row.fixed || t.hops.some(h => siteOf(h).type === 'RETURN' || siteOf(h).type === 'JOIN')); });
     const pool = live.length ? live : open;
     if (typeof v === 'number' && n.operator && /^[+-]/.test(n.operator)) return pool.reduce((a, b) => (Math.abs(b.v) > Math.abs(a.v) ? b : a));
     return pool.find(l => l.role !== 'object') || pool[0];
@@ -244,6 +247,14 @@ export function createWhy(rt) {
     return { fn: fnName(here), rounds: bits };
   }
 
+  // For something that is simply written in the program: the moment it was picked up.
+  function whenFixed(r, last) {
+    let h = last && !last.fixed ? last : null;
+    if (h && siteOf(h).type === 'PARAM') h = row(h.k);
+    const f = fnOf(siteOf(r).node);
+    return h && siteOf(h).file === siteOf(r).file && fnOf(siteOf(h).node) === f ? when(h) : { fn: fnName(f), rounds: [] };
+  }
+
   // ---- the story ---------------------------------------------------------------------------------------------------
 
   /** A list of steps from the value back to its cause. */
@@ -252,9 +263,11 @@ export function createWhy(rt) {
     for (let i = 1; i < steps.length; i++) if (steps[i - 1].kind === 'missing' && (steps[i].kind === 'object' || steps[i].kind === 'literal')) steps[i].title = 'it was made here';
     return steps;
   }
-  function tellStory(id, { max = 12, follow = [], at } = {}) {
+  function tellStory(id, opts = {}) {
+    const { max = 12, follow = [], at } = opts;
     const steps = [];
-    const seen = new Set(), told = new Set();
+    const seen = new Set(), told = new Set(), placesSeen = new Set();
+    let skipped = 0, consumer = opts.consumer || null;
     let cur = id, label = null, ch = at, choices = 0;
     for (let q = 0; q < max; q++) {
       let r0 = row(cur);
@@ -265,15 +278,36 @@ export function createWhy(rt) {
         if (o && o.id !== cur) { cur = o.id; ch = o.at; r0 = row(cur); if (!r0) continue; }
       }
       const t = trail(cur);
+      t.from = consumer;
       const o = follow[q] === undefined ? orderOf(t, told) : null;
-      if (o) { steps.push(o); told.add(o.id); }
+      if (o) { steps.push(o); told.add(o.id); if (o.settled) { cur = o.next.id; o.followed = cur; ch = undefined; label = null; continue; } }
       // a value that was only stored under a condition: the condition is part of the reason
-      if (follow[q] === undefined && choices < 2) { const c = choiceOf(t, r0, told); if (c) { choices++; steps.push(c); } }
+      if (follow[q] === undefined && choices < 4) { const c = choiceOf(t, r0, told); if (c) {
+          choices++; steps.push(c);
+          const n = c.next;
+          if (c.settled && n && n.id && !n.literal && !(n.id < 0 && siteOf(row(n.id)).type === 'LIT') && pickable(n.id, seen)) { c.followed = n.id; cur = n.id; ch = undefined; label = null; continue; }
+        } }
+      if (follow[q] === undefined && choices < 4) {
+        const o = omitted(t, r0);
+        if (o && !told.has('o' + siteOf(row(o.id)).node.start)) {
+          choices++; told.add('o' + siteOf(row(o.id)).node.start); steps.push(o);
+          if (o.next && o.next.id && !o.next.literal && pickable(o.next.id, seen)) { o.followed = o.next.id; cur = o.next.id; ch = undefined; label = null; continue; }
+          break;
+        }
+      }
       const step = make(t, label);
       const pick = follow[q];
       if (!step) break;
       if (seen.has(step.id)) break;
       seen.add(step.id);
+      const again = step.site !== undefined && pick === undefined && !step.nav && placesSeen.has(step.site);
+      placesSeen.add(step.site);
+      if (again && step.next && step.next.id && skipped < 20000) {
+        skipped++; q--;
+        cur = step.next.id; label = null; ch = undefined;
+        continue;
+      }
+      if (skipped) { step.title += ` (${times(skipped + 1)} round earlier)`.replace('once round', 'one round').replace('twice round', 'two rounds').replace(/(\d+) times round/, '$1 rounds'); skipped = 0; }
       // reaching into data made in one go (say, by JSON.parse): one step for the whole way down
       const before = steps[steps.length - 1];
       if (!(step.nav && before && before.nav && pick === undefined)) steps.push(step); else before.followed = step.id;
@@ -283,6 +317,7 @@ export function createWhy(rt) {
       if (!next || !next.id) break;
       step.followed = next.id;
       label = next.ast ? { text: brief(siteOf(t.row || r0), next.ast), v: next.v } : null;
+      if (t.row && !t.row.fixed) consumer = t.row; else if (t.last && !t.last.fixed) consumer = t.last;
       cur = next.id;
       ch = undefined;
     }
@@ -309,6 +344,8 @@ export function createWhy(rt) {
       st.title = `${what} is ${show(h.v)} because \`${name}()\` put ${show(o, 60)} in this order`;
       st.marks.push({ start: c.object.start, end: c.object.end, ast: c.object, id: m.x[0], v: o, text: show(o, 60) });
       if (name !== 'reverse' && !(ms.node.arguments || []).length && o.some(x => typeof x === 'number' || /^\s*-?\d/.test(String(x)))) st.note = 'Without a function to compare with, `sort()` compares texts: "10" comes before "9".';
+      const bad = rt.badCompare && rt.badCompare.get(m.id);
+      if (bad) { st.next = { id: bad, v: valueOf(bad), ast: ms.node.arguments[0] }; st.note = `The function given to \`${name}()\` answered ${show(valueOf(bad))}. It has to answer with a number.`; st.settled = true; }
       return st;
     }
     return null;
@@ -320,21 +357,54 @@ export function createWhy(rt) {
     for (const h of t.row ? [...t.hops, t.row] : t.hops) {
       const s = siteOf(h);
       if (told.has(h.site)) continue;
+      if (s.type === 'FNEND' && !h.fixed) {
+        const body = s.node.body.body, end = body && body[body.length - 1];
+        if (end && end.type === 'ExpressionStatement') continue; // a forgotten `return` is the likelier story
+        const f = fnOf(s.node.body), fn = s.node;
+        void f;
+        for (let q = row(h.k), g = 0; q && g++ < 200; q = row(q.k)) {
+          const qs = siteOf(q);
+          if (qs.file !== s.file || !inside(qs.node, fn) || fnOf(qs.node) !== fn) break;
+          if (qs.type !== 'BRANCH' || qs.node.type !== 'IfStatement' || !hasReturn(q.v ? qs.node.alternate : qs.node.consequent)) continue;
+          told.add(h.site);
+          const st = conditionSteps({ id: q.id, kind: 'if' })[0];
+          st.kind = 'choice'; st.settled = true;
+          st.title = `${fnName(fn) ? `\`${fnName(fn)}()\`` : 'this function'} ended without returning anything, because \`${brief(qs, qs.test)}\` was ${outcome(q)}`;
+          return st;
+        }
+        continue;
+      }
       const v = show(h.v);
+      // `colors[level]`: a value that was simply lying in a table was picked by its position
+      if (s.type === 'GET' && s.node.computed && h.c > 0 && t.row && (t.row.fixed || /^(ARR|OBJ)$/.test(siteOf(t.row).type)) && isObj(valueOf(h.b))) {
+        const k = trail(h.c).row;
+        const counter = k && siteOf(k).type === 'UPDATE' && siteOf(k).node.parent.type === 'ForStatement';
+        if (k && !k.fixed && !counter) {
+          told.add(h.site);
+          const key = valueOf(h.c), n = s.node;
+          const st = { kind: 'choice', id: h.id, hops: [], marks: [], when: when(h), settled: true, title: `this is ${v}, because \`${brief(s, n.property, 30)}\` was ${show(key)}`, ...place(s, n) };
+          st.marks.push({ start: n.property.start, end: n.property.end, ast: n.property, id: h.c, v: key, text: show(key, 24), odd: oddness(key) > 0 });
+          st.next = st.marks[0];
+          return st;
+        }
+      }
       let b = null, title = null, whole = null;
-      const was = q => `\`${brief(siteOf(q), siteOf(q).test)}\` was ${siteOf(q).isSwitch ? show(q.v) : q.v ? 'true' : 'false'}`;
+      const was = q => `\`${brief(siteOf(q), siteOf(q).test)}\` was ${outcome(q)}`;
       if (s.type === 'JOIN') { // `late ? 'red' : 'green'`: worth telling when the outcome itself is simply written there
-        if (h.a >= 0 || !h.b) continue;
+        if ((h.a >= 0 && s.node.type !== 'ConditionalExpression') || !h.b) continue;
         b = row(h.b);
         if (!b || siteOf(b).type !== 'BRANCH') continue;
         title = `this is ${v}, because ${was(b)}`;
         whole = s.node;
       } else {
         b = h.k ? row(h.k) : null;
+        if (s.type === 'RETURN' || s.type === 'THROW') for (let g = 0; b && g < 60 && /^(LOOP|EACH)$/.test(siteOf(b).type); g++) b = row(b.k); // after a loop that found nothing
         const bs = b && siteOf(b);
         if (!bs || bs.type !== 'BRANCH' || bs.file !== s.file || !/^(If|Switch)Statement$/.test(bs.node.type) || inside(s.node, bs.test)) continue;
-        if (s.type === 'RETURN') {
-          if (h.a >= 0) continue;
+        if (s.type === 'THROW') {
+          title = `this error was thrown on purpose, because ${was(b)}`;
+        } else if (s.type === 'RETURN') {
+          if (h.a >= 0 && !(bs.node.type === 'IfStatement' && inside(s.node, bs.node))) continue;
           const f = fnName(fnOf(s.node));
           title = `${f ? `\`${f}()\`` : 'this function'} returned ${v}, because ${was(b)}`;
         } else {
@@ -351,9 +421,10 @@ export function createWhy(rt) {
       const st = conditionSteps({ id: b.id, kind: 'if' })[0];
       st.kind = 'choice';
       st.title = title;
+      st.settled = s.type === 'THROW' || (h.a < 0 && /^(LIT|DECL|RETURN|SAME)$/.test(sites[-h.a].type));
       const around = statement(whole);
       st.from = around.start; st.to = around.end;
-      if (s.type === 'DEF' || (s.type !== 'JOIN' && s.type !== 'RETURN')) {
+      if (s.type !== 'JOIN' && s.type !== 'RETURN' && s.type !== 'THROW') {
         // later turns of the same condition that left it alone
         const end = from && from.id > h.id ? from.id : trace.n;
         const no = [];
@@ -369,14 +440,102 @@ export function createWhy(rt) {
     }
     return null;
   }
+  function hasReturn(n) { let y = false; if (n) walkAst(n, m => { if (/Function/.test(m.type)) return false; if (m.type === 'ReturnStatement' && m.argument) y = true; return !y; }); return y; }
   function testText(r) { // a condition with its values put in
     const s = siteOf(r), t = r.a ? trail(r.a).row : null;
     if (!t || t.fixed || siteOf(t).file !== s.file || !inside(siteOf(t).node, s.test)) return show(r.a ? valueOf(r.a) : r.v);
     return sub(s, s.test, leaves(t, [], s.test));
   }
 
+  const pickable = (id, seen) => { const t = trail(id); return !!t.row && !seen.has(t.row.id); };
+
+  // A variable that still has its first value, or a list that is still empty, although the program has lines that would
+  // change it: say why they did not.
+  function omitted(t, from) {
+    if (!t.row) return null;
+    const ts = siteOf(t.row);
+    let d = t.hops[t.hops.length - 1], lo, bind, nodes, kind = 'value', at = null;
+    const empty = v => (Array.isArray(v) || ArrayBuffer.isView(v) ? v.length === 0 : v instanceof Map || v instanceof Set ? v.size === 0 : false);
+    if (t.row.fixed && ts.type === 'DECL' && ts.bind) { // `let x;`
+      bind = ts.bind;
+      const near = d || from;
+      if (!near || near.fixed) return null;
+      lo = started(near, ts.node);
+      if (!lo) return null;
+    } else if (t.row.fixed && d && siteOf(d).type === 'DECL') { bind = siteOf(d).bind; lo = d.id; } else if (/^(ARR|OBJ|NEWRES)$/.test(ts.type) && empty(t.row.v)) {
+      const p = ts.node.parent;
+      if (!p || p.type !== 'VariableDeclarator' || p.id.type !== 'Identifier' || !p.id.binding) return null;
+      bind = p.id.binding; lo = t.row.id; kind = 'list';
+    } else return null;
+    const s = ts, f = s.file;
+    if (kind === 'list') nodes = bind.fillNodes || (bind.fillNodes = filling(f, bind)); else nodes = bind && bind.writeNodes;
+    if (!nodes || !nodes.length) return null;
+    const end = from && from.id > lo ? from.id : trace.n;
+    void at;
+    let found = null;
+    for (const w of nodes) {
+      let a = w;
+      if (kind === 'value') while (a.parent && !/^(Assignment|Update)Expression$/.test(a.type)) a = a.parent;
+      if (!a.parent) continue;
+      const mine = sitesIn(f, a.start, a.end, q => q.node === a || /^(BIN|UPDATE|DEF|TAKE|CALL|SET)$/.test(q.type));
+      const [last] = trace.last(x => mine.includes(x), 1);
+      if (last > lo && last < end) return null; // it did change
+      if (found) continue;
+      // the nearest condition around it that was looked at and turned out the other way
+      for (let n = a; n.parent && !/Function/.test(n.type); n = n.parent) {
+        const p = n.parent;
+        let site = 0, want = true, test = null;
+        if (p.type === 'IfStatement' && n !== p.test) { site = sitesIn(f, p.start, p.end, q => q.type === 'BRANCH' && q.node === p)[0]; want = n === p.consequent; test = p.test; } else if (/^(For|While)Statement$/.test(p.type) && n === p.body) { site = sitesIn(f, p.start, p.end, q => q.type === 'LOOP' && q.node === p)[0]; test = p.test; } else if (p.type === 'LogicalExpression' && n === p.right) { site = sitesIn(f, p.start, p.end, q => q.type === 'BRANCH' && q.node === p)[0]; want = p.operator === '&&'; test = p.left; }
+        if (/^For(In|Of)Statement$/.test(p.type) && n === p.body) {
+          const e = sitesIn(f, p.start, p.end, q => q.type === 'EACH' && q.node === p)[0];
+          const rows = trace.last(x => x === e, 50).filter(i => i > lo && i < end).map(row);
+          if (rows.length && rows.every(q => q.b === 0)) { found = { a, each: p, id: rows[0].id }; break; }
+        }
+        if (!site) continue;
+        const no = trace.last(x => x === site, 400).filter(i => i > lo && i < end && !!valueOf(i) !== want);
+        if (!no.length) continue;
+        found = { a, test, id: no[0], n: no.length, want };
+        break;
+      }
+    }
+    if (!found) return null;
+    const r = row(found.id), line = lineOf(f, found.a.start);
+    const still = kind === 'list' ? `\`${bind.name}\` was still empty: line ${line} would have filled it, but` : `\`${bind.name}\` was still ${show(t.row.v)}: line ${line} would have changed it, but`;
+    if (found.each) {
+      const x = found.each.right, v = valueOf(r.a);
+      const m = { start: x.start, end: x.end, ast: x, id: r.a, v, text: show(v, 24), odd: false };
+      return { kind: 'omitted', id: r.id, title: `${still} there was nothing in \`${brief(siteOf(r), x)}\` to go through`, hops: [], marks: [m], next: m, when: when(r), ...place(siteOf(r), x), settled: true };
+    }
+    const c = testMarks(r);
+    return { kind: 'omitted', id: r.id, title: `${still} \`${brief(siteOf(r), found.test)}\` was ${found.want ? 'false' : 'true'}${found.n > 1 ? ` ${times(found.n)}` : ''}`, hops: [], marks: c.marks, next: c.next, when: when(r), ...place(siteOf(r), found.test), settled: true };
+  }
+  // When did the run of the function around `node` begin that row r belongs to?
+  function started(r, node) {
+    const f = fnOf(node);
+    for (let q = r, g = 0; q && g++ < 5000; q = row(q.k)) {
+      const s = siteOf(q);
+      if (/^(CALL|NEW|FN|SUPER)$/.test(s.type) || !q.k) { if (!f || g === 1 || fnOf(s.node) !== f) return q.id; }
+    }
+    return 0;
+  }
+  // The places that put something into a list, map or set
+  const FILL = new Set(['push', 'unshift', 'splice', 'set', 'add', 'append']);
+  function filling(f, bind) {
+    const out = [];
+    walkAst(f.ast, n => {
+      if (n.type === 'MemberExpression' && n.object.type === 'Identifier' && n.object.binding === bind) {
+        if (n.parent.type === 'CallExpression' && n.parent.callee === n && !n.computed && FILL.has(n.property.name)) out.push(n.parent);
+        else if (n.parent.type === 'AssignmentExpression' && n.parent.left === n) out.push(n.parent);
+      }
+      return true;
+    });
+    return out;
+  }
+
   function make(t, label) {
     const st = make0(t, label);
+    const bad = t.row && rt.badCompare && rt.badCompare.get(t.row.id);
+    if (bad) { st.next = { id: bad, v: valueOf(bad), ast: null }; st.note = `The function given to \`sort()\` answered ${show(valueOf(bad))}. It has to answer with a number.`; }
     if (st && !st.note) { const n = t.row && hint(t.row, st); if (n) st.note = n; }
     return st;
   }
@@ -413,7 +572,7 @@ export function createWhy(rt) {
       return l ? { kind: 'lost', id: l.id, title: 'Before that, this value was made too long ago; its history has been let go.', ...place(siteOf(l), siteOf(l).node), marks: [], hops: hopList(t.hops) } : null;
     }
     const s = siteOf(r), n = s.node;
-    const st = { id: r.id, site: r.site, value: r.v, hops: hopList(t.hops), marks: [], next: null, label, when: r.fixed ? (t.last ? when(t.last) : null) : when(r) };
+    const st = { id: r.id, site: r.site, value: r.v, hops: hopList(t.hops), marks: [], next: null, label, when: r.fixed ? whenFixed(r, t.last) : when(r) };
     const into = target(t, r); // the name or property the value went into
     st.into = into;
     const say = (kind, title, ast = n) => { st.kind = kind; st.title = title; Object.assign(st, place(s, ast)); return st; };
@@ -429,23 +588,43 @@ export function createWhy(rt) {
         if (r.fixed) return say('empty', `\`${s.name}\` was declared here and had not been given a value yet`);
         return say('made', `\`${s.name}\` became ${V}`);
       case 'PARAM':
-        if (r.fixed) return say('empty', `nothing was passed for \`${s.name || brief(s, n)}\``);
+        if (r.fixed) {
+          // the mistake is where the function was called
+          const f = fnOf(n), c = t.last || t.from;
+          const call = c && callOf(c, f);
+          if (call) { const cs = siteOf(call); say('empty', `nothing was passed for \`${s.name || brief(s, n)}\` here`, cs.node); Object.assign(st, place(cs, cs.node)); st.when = when(call); return st; }
+          return say('empty', `nothing was passed for \`${s.name || brief(s, n)}\``);
+        }
         if (r.b && siteOf(row(r.b) || r).type !== 'FN') {
           st.nav = true; st.next = { id: r.b, ast: null, v: valueOf(r.b) }; mark(n, 0, r.v);
           return say('made', `\`${s.name || brief(s, n)}\` was ${V}, one of the items of ${show(valueOf(r.b))}`);
         }
         return say('given', `\`${s.name || brief(s, n)}\` was ${V}, handed over by ${caller(r)}`);
-      case 'FNEND': return say('empty', `${fnName(n) ? `\`${fnName(n)}()\`` : 'this function'} ended without returning anything`);
+      case 'FNEND': {
+        const body = n.body.type === 'BlockStatement' ? n.body.body : [], end = body[body.length - 1];
+        const who = fnName(n) ? `\`${fnName(n)}()\`` : 'this function';
+        if (end && end.type === 'ExpressionStatement' && end.directive === undefined) return say('empty', `${who} ended without returning anything: its last line has no \`return\``, end);
+        return say('empty', `${who} ended without returning anything`);
+      }
       case 'RETURN': return say('empty', `this \`return\` has no value`);
       case 'FN': return say('function', fnName(n) ? `the function \`${fnName(n)}\` is written here` : 'this function is written here');
       case 'CLASS': return say('function', n.id ? `the class \`${n.id.name}\` is written here` : 'this class is written here');
       case 'GLOBAL': return say('outside', `\`${s.name}\` belongs to JavaScript or the page, not to this program`);
       case 'FIELD': return say('empty', `the field \`${brief(s, n.key)}\` starts without a value`);
-      case 'OBJ': case 'ARR': return say('object', into && !into.fn ? `\`${into.name}\` was made here: ${V}` : `${V} was made here`);
+      case 'ARR': case 'OBJ': {
+        const bad = strangePart(r.v);
+        if (bad) { st.next = { id: bad.id, v: bad.v, ast: null }; return say('object', `${into && !into.fn ? `\`${into.name}\`` : 'this'} was made here: ${V}, and ${bad.path} is ${show(bad.v)}`); }
+        return say('object', into && !into.fn ? `\`${into.name}\` was made here: ${V}` : `${V} was made here`);
+      }
       case 'NEWRES': {
-        const c = row(r.b);
-        for (const l of leaves(r)) if (!l.literal) mark(l.ast, l.id, l.v);
-        void c;
+        const ls = leaves(r);
+        for (const l of ls) mark(l.ast, l.id, l.v, { literal: l.literal, role: l.role });
+        const own = rt.fnInfo.has(r.v && r.v.constructor);
+        const x = suspect(ls, r.v, r);
+        if (x && (!own || oddness(x.v))) st.next = x;
+        const sh = isObj(r.v) ? shadows.get(r.v) : null;
+        const ch = sh && sh.touch > r.id && r.v instanceof Date ? row(sh.touch) : null;
+        if (ch) { st.next = { id: ch.id, v: ch.v, ast: null }; st.more = [{ text: `and changed later, on line ${lineOf(siteOf(ch).file, siteOf(ch).node.start)}`, id: ch.id }]; }
         return say('object', `${V} was made here`);
       }
       case 'GET': case 'TAKE': case 'ITEM': return missing(st, r, s, n, say, mark);
@@ -475,6 +654,17 @@ export function createWhy(rt) {
     return say('made', `${name ? `\`${name}\` ${into.fn ? 'gave' : 'became'} ${V}` : `\`${brief(s, exprOf(r))}\` came to ${V}`}${f}`);
   }
 
+  // The call that started the run of function f in which row c was written
+  function callOf(c, f) {
+    for (let q = c.fixed ? null : c, g = 0; q && g++ < 5000; q = row(q.k)) {
+      const s = siteOf(q);
+      if (!/^(CALL|NEW)$/.test(s.type)) continue;
+      const callee = q.a ? siteOf(row(q.a) || q).node : null;
+      if (callee === f || !callee || fnOf(siteOf(c).node) === f) return q;
+      return null;
+    }
+    return null;
+  }
   function place(s, ast) {
     const stm = statement(ast);
     return { file: s.file, start: ast.start, end: ast.end, line: lineOf(s.file, ast.start), from: stm.start, to: stm.end };
@@ -487,7 +677,22 @@ export function createWhy(rt) {
     return 'JavaScript itself';
   }
   function hopList(hops) {
-    return hops.filter(h => !['JOIN', 'ITEM', 'CATCH'].includes(siteOf(h).type)).map(h => ({ id: h.id, type: siteOf(h).type, file: siteOf(h).file, line: lineOf(siteOf(h).file, siteOf(h).node.start), text: brief(siteOf(h), siteOf(h).node, 60) }));
+    const out = [];
+    for (const h of hops) {
+      let s = siteOf(h), n = s.node;
+      if (s.type === 'JOIN' || s.type === 'ITEM' || s.type === 'CATCH' || s.type === 'GET' || s.type === 'RETURN') continue;
+      if (s.type === 'PARAM') { // the call that passed it
+        const c = row(h.k), cs = c && siteOf(c);
+        if (!cs || !/^(CALL|NEW)$/.test(cs.type)) continue;
+        s = cs; n = cs.node;
+      } else if (s.type === 'RES') continue;
+      else if (s.type === 'DECL' && n.init) n = n.parent && n.parent.declarations && n.parent.declarations.length === 1 ? n.parent : n;
+      const line = lineOf(s.file, n.start);
+      const q = out[out.length - 1];
+      if (q && q.file === s.file && q.line === line) continue;
+      out.push({ id: h.id, file: s.file, line, start: n.start, end: n.end, text: brief(s, n, 60) });
+    }
+    return out;
   }
 
   // Did the value go straight into a variable or property?
@@ -602,7 +807,24 @@ export function createWhy(rt) {
   }
   const times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
+  // Something undefined or NaN inside a list or object that otherwise looks fine
+  function strangePart(o) {
+    if (!isObj(o)) return null;
+    const ks = Object.keys(o);
+    if (ks.length > 2000) return null;
+    for (const k of ks) {
+      const d = Object.getOwnPropertyDescriptor(o, k);
+      if (!d || !('value' in d) || !(d.value === undefined || d.value !== d.value)) continue;
+      const id = rt.lookup(o, Array.isArray(o) ? +k : k, d.value);
+      if (id && !(id < 0 && siteOf(row(id)).type === 'LIT')) return { id, v: d.value, path: Array.isArray(o) ? `[${k}]` : `\`${k}\`` };
+    }
+    return null;
+  }
   function nativeCall(st, r, s, n, say, ls) {
+    // what a function passed along answered, if that went wrong
+    const known = 1 + (n.arguments || []).length, back = r.b <= 0 && r.x.length > known ? r.x[r.x.length - 1] : 0;
+    if (back && oddness(valueOf(back)) > 2 && (oddness(r.v) || strangePart(r.v))) st.next = { id: back, v: valueOf(back), ast: null };
+    else if (isObj(r.v)) { const bad = strangePart(r.v); if (bad) st.next = { id: bad.id, v: bad.v, ast: null }; }
     const V = show(r.v);
     const f = brief(s, n.callee || n.tag || n, 40);
     const args = ls.filter(l => !l.literal);
@@ -637,6 +859,7 @@ export function createWhy(rt) {
       if (sh && sh.gone && sh.gone.has(key)) { st.next = { id: 0 }; const g = row(sh.gone.get(key)); if (g) Object.assign(st, { more: [{ text: `deleted on line ${lineOf(siteOf(g).file, siteOf(g).node.start)}`, id: g.id }] }); return say('missing', `${objText} no longer has \`${String(key)}\`: it was deleted`); }
       if (Array.isArray(o) || typeof o === 'string' || ArrayBuffer.isView(o)) {
         if (typeof key === 'number' || /^-?\d+$/.test(String(key))) {
+          if (+key >= 0 && +key < o.length) return say('missing', key in Object(o) ? `\`${objBare}[${String(key)}]\` was undefined` : `\`${objBare}[${String(key)}]\` was never filled`);
           if (s.type === 'GET' && n.computed) st.next = pickKey(r, objId, objAst, o, n);
           const w = typeof o === 'string' ? 'characters' : 'elements';
           return say('missing', o.length ? `${objText} has no element ${String(key)}: it has ${o.length} ${w}, 0 to ${o.length - 1}` : `${objText} has no element ${String(key)}: it is empty`);
@@ -652,7 +875,7 @@ export function createWhy(rt) {
         st.keys = has.slice(0, 12);
         const what = typeof o === 'function' ? 'function' : ctorName(o) && ctorName(o) !== 'Object' ? ctorName(o) : 'object';
         if (Object.prototype.hasOwnProperty.call(o, key)) return say('empty', `\`${objBare}.${String(key)}\` had no value`);
-        const list = has.length ? `It has ${has.slice(0, 8).map(k => `\`${k}\``).join(', ')}${has.length > 8 ? ` and ${has.length - 8} more` : ''}.` : 'It is empty.';
+        const list = typeof o === 'function' && !has.length ? '' : has.length ? `It has ${has.slice(0, 8).map(k => `\`${k}\``).join(', ')}${has.length > 8 ? ` and ${has.length - 8} more` : ''}.` : 'It is empty.';
         return say('missing', `this ${what} has no \`${String(key)}\`. ${list}${near ? ` Did you mean \`${near}\`?` : ''}`);
       }
     }
@@ -678,7 +901,7 @@ export function createWhy(rt) {
   function keys(o) {
     const out = [];
     try { for (const k of Object.keys(o)) out.push(k); } catch { /* a proxy may refuse */ }
-    if (!out.length) { try { const p = Object.getPrototypeOf(o); if (p && p !== Object.prototype) for (const k of Object.getOwnPropertyNames(p)) if (k !== 'constructor') out.push(k); } catch { /* same */ } }
+    if (!out.length && typeof o !== 'function') { try { const p = Object.getPrototypeOf(o); if (p && p !== Object.prototype) for (const k of Object.getOwnPropertyNames(p)) if (k !== 'constructor') out.push(k); } catch { /* same */ } }
     return out;
   }
 
@@ -794,6 +1017,7 @@ export function createWhy(rt) {
     const f = r ? frames(r.k, 1)[0] : null;
     return f && f.kind === 'if' ? conditionSteps(f) : [];
   }
+  const outcome = q => (siteOf(q).isSwitch || typeof q.v !== 'boolean' ? show(q.v) : String(q.v));
   function testStory(site, p, wantFalse, line, one) {
     const all = trace.last(s => s === site, 1000);
     const times_ = trace.hits[site];
@@ -839,7 +1063,16 @@ export function createWhy(rt) {
     const s = sites[f.what === 'native' ? f.s : f.s], n = s.node;
     const st = { id, site: f.s, value: r.v, hops: [], marks: [], when: when(r), kind: 'error', error: true };
     let ast = n, objAst = null, title;
-    if (f.what === 'get' || f.what === 'set') {
+    if (f.what === 'op') {
+      title = `\`${brief(s, n)}\` could not be worked out`;
+      for (const [a, id] of [[n.left, r.x[0]], [n.right, r.x[1]]]) if (a && id) { const v = valueOf(id); st.marks.push({ start: a.start, end: a.end, ast: a, id, v, text: show(v, 24), odd: a === n.right }); }
+      f.id = r.x[1];
+    } else if (f.what === 'iterate' || f.what === 'take') {
+      objAst = n.right || (n.parent && (n.parent.init || n.parent.right)) || null;
+      const v = f.id ? valueOf(f.id) : undefined;
+      title = `${objAst ? `\`${brief(s, objAst)}\`` : 'what was to be taken apart here'} was ${show(v)}${f.what === 'iterate' && v !== null && v !== undefined ? ', which cannot be gone through one by one' : ''}`;
+      if (objAst) st.marks.push({ start: objAst.start, end: objAst.end, ast: objAst, id: f.id, v, text: show(v), odd: true });
+    } else if (f.what === 'get' || f.what === 'set') {
       const m = n.type === 'AssignmentExpression' ? n.left : n.type === 'UpdateExpression' ? n.argument : n;
       objAst = m.object || null;
       const v = f.id ? valueOf(f.id) : undefined;
@@ -860,30 +1093,45 @@ export function createWhy(rt) {
       const args = n.arguments || [];
       args.forEach((a, i) => { const q = r.x[i + 1]; if (q && a.type !== 'SpreadElement') st.marks.push({ start: a.start, end: a.end, ast: a, id: q, v: valueOf(q), text: show(valueOf(q), 24), odd: oddness(valueOf(q)) > 0, literal: q < 0 }); });
       const e = r.v;
+      if (e && e.code === 'ERR_ASSERTION' && typeof e.actual === 'string' && typeof e.expected === 'string') f.at = firstLetter(e.actual, e.expected);
       if (e && e.code === 'ERR_ASSERTION' && isObj(e.actual) && isObj(e.expected)) {
         const d = firstDifference(e.actual, e.expected);
-        if (d && d.id) { title = `\`${brief(s, n.callee || n)}\` found a difference at ${d.path}: ${show(d.a)} instead of ${show(d.b)}`; f.id = d.id; }
+        if (d && d.id) { title = `\`${brief(s, n.callee || n)}\` found a difference at ${d.path}: ${show(d.a)} instead of ${show(d.b)}`; f.id = d.id; if (typeof d.a === 'string' && typeof d.b === 'string') f.at = firstLetter(d.a, d.b); if (d.moved && rt.badCompare && rt.badCompare.has(d.moved)) f.id = d.moved; }
       }
-      const m = st.marks.find(x => x.odd) || st.marks.find(x => !x.literal);
+      const m = (e && e.code === 'ERR_ASSERTION' && st.marks.find(x => !x.literal)) || st.marks.find(x => x.odd) || st.marks.find(x => !x.literal);
       f.id = f.id || (m ? m.id : 0);
       objAst = m ? m.ast : null;
     }
     Object.assign(st, place(s, ast), { title });
-    const rest = f.id ? story(f.id, opts) : [];
+    const rest = f.id ? story(f.id, { ...opts, consumer: r, ...(f.at !== undefined ? { at: f.at } : {}) }) : [];
     st.followed = f.id;
-    return [st, ...rest];
+    const all = [st, ...rest];
+    // when the value itself is a dead end, what matters is why this line ran with it
+    const last = all[all.length - 1];
+    if (last.kind === 'empty' || last.kind === 'literal' || last.kind === 'function' || last.kind === 'given' || !rest.length) {
+      const c = frames(r.k, 3).find(x => x.kind === 'if');
+      const cs = c && siteOf(row(c.id));
+      if (cs && cs.file === s.file && fnOf(cs.node) === fnOf(n) && !all.some(x => x.file === cs.file && x.start === cs.test.start)) {
+        const q = conditionSteps(c)[0];
+        q.title = `line ${lineOf(s.file, ast.start)} ran because \`${brief(cs, cs.test)}\` was ${outcome(row(c.id))}`;
+        all.push(q);
+      }
+    }
+    return all;
   }
 
+  const firstLetter = (a, b) => { let i = 0; while (i < a.length - 1 && a[i] === b[i]) i++; return i; };
   // Where do two structures part, and which row put the first one's value there?
   function firstDifference(a, b, path = '', depth = 0) {
     if (depth > 8) return null;
+    const moved = Array.isArray(a) && shadows.get(a) && shadows.get(a).moved;
     const ks = [...new Set([...Object.keys(a), ...Object.keys(b)])];
     for (const k of ks) {
       const x = a[k], y = b[k];
       if (Object.is(x, y)) continue;
       const p = Array.isArray(a) ? `${path}[${k}]` : `${path}.${k}`;
-      if (isObj(x) && isObj(y)) { const d = firstDifference(x, y, p, depth + 1); if (d) return d; continue; }
-      return { path: `\`${p}\``, a: x, b: y, id: rt.lookup(a, Array.isArray(a) ? +k : k, x) || (shadows.get(a) || {}).origin || 0 };
+      if (isObj(x) && isObj(y)) { const d = firstDifference(x, y, p, depth + 1); if (d) return { ...d, moved: d.moved || moved }; continue; }
+      return { path: `\`${p}\``, a: x, b: y, moved, id: rt.lookup(a, Array.isArray(a) && /^\d+$/.test(k) ? +k : k, x) || (shadows.get(a) || {}).origin || 0 };
     }
     return null;
   }

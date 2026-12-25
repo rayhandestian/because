@@ -117,6 +117,7 @@ export function createRuntime(options = {}) {
     const s = sites[-id];
     if (!s) return undefined;
     if ('val' in s) return s.val;
+    if (s.type === 'FN' || s.type === 'CLASS') { const n = s.node, name = n.id ? n.id.name : ''; return (s.val = Object.defineProperty(() => {}, 'name', { value: name })); }
     return (s.val = literalValue(s));
   }
   const valueOf = id => (id > 0 ? trace.value(id) : staticValue(id));
@@ -181,6 +182,18 @@ export function createRuntime(options = {}) {
     B.t = node(s + 1, B.t, c, 0, r);
     return r;
   }
+  // The id of what another file exports under a name, also when it only passes it on.
+  function exported(from, spec, name, depth) {
+    const f = host.resolve && depth < 20 ? host.resolve(from, spec) : null;
+    const m = f != null ? modules.get(f) : undefined;
+    if (!m) return 0;
+    if (m.table[name]) { try { return m.table[name]() || 0; } catch { return 0; } } // not initialised yet
+    for (const [out, src, inner] of m.fwd || []) {
+      if (out === name) return exported(m.file, src, inner, depth + 1);
+      if (out === '*' && name !== 'default') { const id = exported(m.file, src, name, depth + 1); if (id) return id; }
+    }
+    return 0;
+  }
   function callAny(s, f, fi, th, ti, args, ids) {
     if (typeof f !== 'function') throw notCallable(s, fi);
     const inf = fnInfo.get(f);
@@ -195,15 +208,20 @@ export function createRuntime(options = {}) {
     B.pend = null;
     let r;
     note(s, args, ids);
+    const c0 = calls;
+    B.t = 0;
     B.deep = d + 1;
     try { r = apply(f, th, args); } catch (e) { B.k = k0; throw blame(e, s, 'native', 0, cat(ti, ids)); } finally { B.k = k0; B.deep = d; }
-    const id = B.t = nodeX(s + 1, 0, fi > 0 ? -1 : 0, cat(ti, ids), r);
+    const back = calls !== c0 ? B.t : 0; // what the last callback returned
+    const list = cat(ti, ids);
+    if (back) list.push(back);
+    const id = B.t = nodeX(s + 1, 0, fi > 0 ? -1 : 0, list, r);
     if (!pure.has(f)) touch(id, th, args);
     if (host.called && typeof th === 'object' && th !== null) { const sh = shadowOf(th); if (sh.kind !== null) host.called(sh, f, th, args, ids, id, r); }
     return r;
   }
   function touch(id, th, args) {
-    if (typeof th === 'object' && th !== null) { const sh = shadows.get(th); if (sh) sh.touch = id; }
+    if (typeof th === 'object' && th !== null) shadowOf(th).touch = id;
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (typeof a === 'object' && a !== null) { const sh = shadows.get(a); if (sh) sh.touch = id; }
@@ -353,7 +371,7 @@ export function createRuntime(options = {}) {
 
   const B = {
     t: 0, k: 0, pend: null, pt: 0, ti: 0, deep: 0, o: undefined, oid: 0, badGet: 0, yid: 0, cv: undefined, sent: 0,
-    thrown: null, lastNew: 0,
+    thrown: null, lastNew: 0, expect: null,
     H: { because: 'argument not passed' },
     stopAt: 0,
 
@@ -373,39 +391,40 @@ export function createRuntime(options = {}) {
       B.t = i;
       return v;
     },
-    ex(file, table) { modules.set(file, table); },
+    ex(site, table, fwd) { const f = sites[site].file; modules.set(f.id, { table, fwd, file: f }); },
     im(s, v, spec, name) {
       let id = 0;
-      const f = host.resolve ? host.resolve(sites[s].file, spec) : null;
-      const m = f != null ? modules.get(f) : undefined;
-      if (m && m[name]) { try { id = m[name]() || 0; } catch { /* not initialised yet */ } }
+      id = exported(sites[s].file, spec, name, 0);
       B.t = node(s, id, 0, 0, v);
       return v;
     },
 
     // operators
-    add(s, a, ia, b, ib) { const k = B.k; const r = a + b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    sub(s, a, ia, b, ib) { const k = B.k; const r = a - b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    mul(s, a, ia, b, ib) { const k = B.k; const r = a * b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    div(s, a, ia, b, ib) { const k = B.k; const r = a / b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    mod(s, a, ia, b, ib) { const k = B.k; const r = a % b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    exp(s, a, ia, b, ib) { const k = B.k; const r = a ** b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    and(s, a, ia, b, ib) { const k = B.k; const r = a & b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    or(s, a, ia, b, ib) { const k = B.k; const r = a | b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    xor(s, a, ia, b, ib) { const k = B.k; const r = a ^ b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    shl(s, a, ia, b, ib) { const k = B.k; const r = a << b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    shr(s, a, ia, b, ib) { const k = B.k; const r = a >> b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    ushr(s, a, ia, b, ib) { const k = B.k; const r = a >>> b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    eq(s, a, ia, b, ib) { const k = B.k; const r = a == b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; }, // eslint-disable-line eqeqeq
-    ne(s, a, ia, b, ib) { const k = B.k; const r = a != b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; }, // eslint-disable-line eqeqeq
+    add(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a + b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    sub(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a - b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    mul(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a * b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    div(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a / b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    mod(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a % b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    exp(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a ** b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    and(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a & b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    or(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a | b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    xor(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a ^ b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    shl(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a << b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    shr(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a >> b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    ushr(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a >>> b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    eq(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a == b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; }, // eslint-disable-line eqeqeq
+    ne(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a != b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; }, // eslint-disable-line eqeqeq
     seq(s, a, ia, b, ib) { const r = a === b; B.t = node(s, ia, ib, 0, r); return r; },
     sne(s, a, ia, b, ib) { const r = a !== b; B.t = node(s, ia, ib, 0, r); return r; },
-    lt(s, a, ia, b, ib) { const k = B.k; const r = a < b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    gt(s, a, ia, b, ib) { const k = B.k; const r = a > b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    le(s, a, ia, b, ib) { const k = B.k; const r = a <= b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    ge(s, a, ia, b, ib) { const k = B.k; const r = a >= b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    in(s, a, ia, b, ib) { const k = B.k; const r = a in b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
-    inst(s, a, ia, b, ib) { const k = B.k; const r = a instanceof b; B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
+    lt(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a < b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    gt(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a > b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    le(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a <= b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    ge(s, a, ia, b, ib) { const c = calls, k = B.k; const r = a >= b; if (calls !== c) return conv(s, a, ia, b, ib, r, k); B.t = node(s, ia, ib, 0, r); return r; },
+    in(s, a, ia, b, ib) { const k = B.k; let r; try { r = a in b; } catch (e) { throw blame(e, s, 'op', ib, [ia, ib]); } B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
+    inst(s, a, ia, b, ib) { const k = B.k; let r; try { r = a instanceof b; } catch (e) { throw blame(e, s, 'op', ib, [ia, ib]); } B.k = k; B.t = node(s, ia, ib, 0, r); return r; },
+    neg(s, v, i) { const c = calls, k = B.k; const r = -v; if (calls !== c) { B.k = k; i = B.t; } B.t = node(s, i, 0, 0, r); return r; },
+    pos(s, v, i) { const c = calls, k = B.k; const r = +v; if (calls !== c) { B.k = k; i = B.t; } B.t = node(s, i, 0, 0, r); return r; },
+    not(s, v, i) { const c = calls, k = B.k; const r = ~v; if (calls !== c) { B.k = k; i = B.t; } B.t = node(s, i, 0, 0, r); return r; },
     un(s, r, i) { B.t = node(s, i, 0, 0, r); return r; },
     inc(s, v, i, d) {
       const k = B.k;
@@ -442,6 +461,17 @@ export function createRuntime(options = {}) {
       return v;
     },
     uo(s, i, v) { B.t = node(s, i, 0, 0, undefined); void v; return undefined; },
+    // the start of a loop over things: round 0
+    e0(s, v, i, of) {
+      B.pend = null;
+      if (of && (v === null || v === undefined || (typeof v !== 'string' && typeof v[Symbol.iterator] !== 'function'))) B.expect = { s, id: i, what: 'iterate', k: B.k };
+      node(s, i, 0, 0, v);
+      return v;
+    },
+    ds(s, v, i, arr) {
+      if (v === null || v === undefined || (arr && typeof v !== 'string' && typeof v[Symbol.iterator] !== 'function')) B.expect = { s, id: i, what: arr ? 'iterate' : 'take', k: B.k };
+      return v;
+    },
     it(s, i, k, n) { if (k >= 0) B.k = k; B.k = node(s, i, n, 0, true); if ((n & 1023) === 0) tick(); },
     oi(s, src, i, n, x, isOf) {
       let a = 0;
@@ -519,12 +549,14 @@ export function createRuntime(options = {}) {
         for (let j = 0; j < out.length; j++) t.push((sh && lookup(v, j, out[j])) || i);
         return out;
       }
+      if (v === null || v === undefined || (typeof v !== 'string' && typeof v[Symbol.iterator] !== 'function')) B.expect = { s: 0, id: i, what: 'iterate', k: B.k };
+      const isArgs = isObj(v) && Object.prototype.toString.call(v) === '[object Arguments]';
       const isGen = isObj(v) && genObjs.has(v);
       const it = isObj(v) ? iterators.get(v) : undefined;
       const sh = isObj(v) ? shadows.get(v) : undefined;
       for (const x of v) {
         out.push(x);
-        t.push((isGen ? B.yid : it ? it(out.length - 1, x) : sh && sh.map ? mapItem(sh, v, x) : 0) || i);
+        t.push((isArgs ? lookup(v, String(out.length - 1), x) : isGen ? B.yid : it ? it(out.length - 1, x) : sh && sh.map ? mapItem(sh, v, x) : 0) || i);
       }
       B.k = k0;
       return out;
@@ -645,7 +677,8 @@ export function createRuntime(options = {}) {
       if (parent && ctorOwner(parent)) { B.pend = ids; B.pt = id; } else B.pend = null;
       return NOARGS;
     },
-    na(s, v, i, ids) { B.pend = null; B.t = nodeX(s, 0, 0, ids ? cat(i, ids) : [i], v); return v; },
+    nx(s) { B.expect = { s, id: 0, what: 'native', k: B.k }; B.pend = null; return 0; },
+    na(s, v, i, ids) { B.pend = null; B.expect = null; B.t = nodeX(s, 0, 0, ids ? cat(i, ids) : [i], v); return v; },
 
     // inside functions
     en(s) {
@@ -693,7 +726,7 @@ export function createRuntime(options = {}) {
       if (i >= a.length) return -s;
       const id = a[i];
       // what was handed over may be known only as part of something bigger
-      return id && same(valueOf(id), v) ? id : node(s, 0, id || 0, 0, v);
+      return id && same(valueOf(id), v) ? node(s, id, 0, 0, v) : node(s, 0, id || 0, 0, v);
     },
     ra(a, i, s, r) {
       const sh = shadowOf(r);
@@ -709,6 +742,7 @@ export function createRuntime(options = {}) {
       if (c) cell.via = c;
       return v;
     },
+    fe(s) { return node(s, 0, 0, 0, undefined); },
     ae(cell, i) { cell.id = B.t = i; },
     tw(s, v, i) {
       const id = node(s, i, 0, 0, v);
@@ -754,6 +788,13 @@ export function createRuntime(options = {}) {
     if (m !== undefined) return m(s, f, o, io, args, ids, 0);
     return native(s, f, o, io, args, ids);
   }
+  // An operand was turned into a number or text by a method of the program: that method's answer is what counted.
+  function conv(s, a, ia, b, ib, r, k) {
+    const t = B.t;
+    B.k = k;
+    B.t = node(s, isObj(a) ? t : ia, isObj(b) ? t : ib, 0, r);
+    return r;
+  }
   function halves(r) {
     const a = [], i = [];
     for (let j = 0; j < r.length; j += 2) { a.push(r[j]); i.push(r[j + 1]); }
@@ -785,7 +826,13 @@ export function createRuntime(options = {}) {
 
   // The row that explains a caught or uncaught error.
   function why(e) {
-    if (isObj(e)) return errRows.get(e) || 0;
+    if (isObj(e)) {
+      const id = errRows.get(e);
+      if (id) return id;
+      const x = B.expect;
+      if (x && e instanceof TypeError && (x.what === 'native' || /iterable|iterator|destructure|undefined|null/.test(e.message))) { const k = B.k; B.k = x.k; blame(e, x.s, x.what, x.id); B.k = k; B.expect = null; return errRows.get(e) || 0; }
+      return 0;
+    }
     return B.thrown && same(B.thrown.v, e) ? B.thrown.id : 0;
   }
 

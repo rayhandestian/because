@@ -20,6 +20,8 @@ export function install(opts = {}) {
   const color = opts.color ?? (process.stderr.isTTY && !process.env.NO_COLOR);
   const host = {
     resolve(file, spec) {
+      const u = went.get(`${file.url}\n${spec}`);
+      if (u) return files.get(u)?.id ?? null;
       if (!file.urls) file.urls = new Map();
       if (!file.urls.has(spec)) {
         let id = null;
@@ -39,7 +41,13 @@ export function install(opts = {}) {
   const wanted = opts.wanted || (p => (opts.deps || !p.includes(`${path.sep}node_modules${path.sep}`)) && (!p.startsWith(own + path.sep) || p.startsWith(path.join(own, 'test', 'cases')) || p.startsWith(path.join(own, 'examples')) || process.env.BECAUSE_SELF));
 
   if (!module.registerHooks) throw new Error('because needs Node 22.15 or newer');
+  const went = new Map(); // where each import led
   module.registerHooks({
+    resolve(spec, context, nextResolve) {
+      const r = nextResolve(spec, context);
+      if (context.parentURL) went.set(`${context.parentURL}\n${spec}`, r.url);
+      return r;
+    },
     load(url, context, nextLoad) {
       const r = nextLoad(url, context);
       if (!url.startsWith('file:')) return r;
