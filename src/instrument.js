@@ -15,6 +15,10 @@
 import * as acorn from '../vendor/acorn.mjs';
 import { analyse, hasUseStrict } from './scope.js';
 
+// a program may have put things on Object.prototype, and the parser loops over objects
+Object.setPrototypeOf(acorn.defaultOptions, null);
+Object.setPrototypeOf(acorn.Node.prototype, null);
+
 const NL = l => '\u0001' + l + '\u0002'; // "the text after this was on line l"; resolved at the end
 
 const BIN = {
@@ -149,6 +153,7 @@ class Writer {
       while (c && c.node !== b.scope.node) { if (c.kind === 'default') inside = c; c = c.parent; }
       if (inside) return inside === this.ctx && b.index !== undefined ? `${this.B}.hi(${b.index},${b.name})` : '-' + (b.sid || this.fsite);
     }
+    if (this.taking && this.taking.has(b)) return '-' + this.site('SAME', b.node); // `{ a, b = a }`: a's companion comes later
     return b.name + this.sfx;
   }
   fnSite(node) {
@@ -844,8 +849,7 @@ class Writer {
       if (q.type === 'Identifier') {
         const b = q.binding;
         if (!b) { after.push(`_=${B}.gs(${JSON.stringify(q.name)},${q.name},${id(q.name)})`); return q.name; }
-        const c = this.idOf(b);
-        if (!c.startsWith('-')) after.push(`${c}=${id(q.name)}`);
+        if (!this.isStatic(b)) after.push(`${b.name}${this.sfx}=${id(q.name)}`);
         return q.name;
       }
       if (q.property.type === 'PrivateIdentifier' || q.object.type === 'Super') return this.raw(q);
@@ -914,7 +918,10 @@ class Writer {
         return `${key}:${piece(e.value, src, isrc, name)}`;
       }).join(',') + '}';
     };
+    const outer = this.taking;
+    if (how !== 'assign') { const names = []; collect(p, names); this.taking = new Set([...(outer || []), ...names.map(n => n.binding)]); }
     const code = walk(p, v, i);
+    this.taking = outer;
     if (how === 'assign') return { zero, code, after: after.map(x => ',' + x.replace(/^_=/, '')).join('') };
     // in a declaration every step has to declare something
     return { zero, code, after: after.map(x => ',' + (x.startsWith('_=') ? `${this.tmp}${this.count++}${x.slice(1)}` : x)).join('') };

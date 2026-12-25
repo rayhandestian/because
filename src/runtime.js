@@ -30,14 +30,19 @@ export class Shadow {
   }
   get(k) {
     if (!this.arr) return this.ids[k];
-    if (typeof k === 'number' || isIndex(k)) return this.ids[k];
+    if (typeof k === 'number' || isIndex(k)) {
+      if (k < this.ids.length) return this.ids[k] || undefined;
+      return this.props ? this.props[k] : undefined;
+    }
     if (k === 'length') return this.len || undefined;
     return this.props ? this.props[k] : undefined;
   }
   set(k, id) {
     if (!this.arr) { this.ids[k] = id; return; }
-    if (typeof k === 'number' || isIndex(k)) this.ids[k] = id;
-    else if (k === 'length') this.len = id;
+    if ((typeof k === 'number' || isIndex(k)) && k <= this.ids.length + 1000) {
+      while (this.ids.length < k) this.ids.push(0);
+      this.ids[k] = id;
+    } else if (k === 'length') this.len = id;
     else (this.props || (this.props = new Ids()))[k] = id;
   }
 }

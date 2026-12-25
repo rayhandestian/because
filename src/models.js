@@ -24,8 +24,9 @@ export function installModels(rt) {
   // ids of an array, as long as the array itself
   function idsOf(a) {
     const sh = shadowOf(a);
-    if (sh.touch) { for (let i = 0; i < a.length; i++) sh.ids[i] = lookup(a, i, a[i]); }
-    if (sh.ids.length !== a.length) sh.ids.length = a.length;
+    if (sh.touch) { for (let i = 0; i < a.length; i++) if (Object.prototype.hasOwnProperty.call(a, i)) sh.ids[i] = lookup(a, i, a[i]); }
+    if (sh.ids.length > a.length) sh.ids.length = a.length;
+    if (a.length < 100000) while (sh.ids.length < a.length) sh.ids.push(0); else sh.ids.length = a.length;
     return sh.ids;
   }
   const real = o => isArray(o);

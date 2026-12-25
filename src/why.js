@@ -385,6 +385,7 @@ export function createWhy(rt) {
       case 'BRANCH': case 'LOOP': break;
       case 'OPT': return optional(st, r, s, n, say, mark);
       case 'ARGS': return say('object', `these are the arguments of the call`);
+      case 'SAME': return say('made', `\`${n.name}\` was taken from the same place a moment earlier`);
       case 'IMPORT': return say('outside', `\`${n.name}\` comes from another file that is not being watched`);
       default:
         return say('made', `${V} appeared here`);

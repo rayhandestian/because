@@ -1,6 +1,7 @@
 // Runs a Node program through the rewriter. `node --import because/register app.js`, or use bin/because.mjs.
 
 import module from 'node:module';
+import fs from 'node:fs';
 import path from 'node:path';
 import util from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -41,18 +42,22 @@ export function install(opts = {}) {
   module.registerHooks({
     load(url, context, nextLoad) {
       const r = nextLoad(url, context);
-      if (!url.startsWith('file:') || r.source === null || r.source === undefined) return r;
+      if (!url.startsWith('file:')) return r;
       const p = fileURLToPath(url);
-      if (!/^(module|commonjs|module-typescript|commonjs-typescript)$/.test(r.format) || !wanted(p)) return r;
-      let src = typeof r.source === 'string' ? r.source : Buffer.from(r.source).toString('utf8');
-      let format = r.format;
+      // a `require`d .js file outside a package with a type has no format yet; it is CommonJS unless it does not parse
+      const guess = (r.format === undefined || r.format === null) && /\.(js|cjs)$|\/[^.]+$/.test(p);
+      if (!(guess || /^(module|commonjs|module-typescript|commonjs-typescript)$/.test(r.format)) || !wanted(p)) return r;
+      // for `require` Node leaves reading the file to itself
+      let src = r.source === null || r.source === undefined ? fs.readFileSync(p, 'utf8') : typeof r.source === 'string' ? r.source : Buffer.from(r.source).toString('utf8');
+      if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
+      let format = guess ? 'commonjs' : r.format;
       if (format.endsWith('-typescript')) { src = module.stripTypeScriptTypes(src); format = format.replace('-typescript', ''); }
       const file = { id: files.size, name: p, url };
       files.set(url, file);
-      try { return { ...r, format, source: instrument(src, { sites: rt.sites, file, sourceType: format }) }; } catch (e) {
+      try { return { ...r, format: guess ? r.format : format, source: instrument(src, { sites: rt.sites, file, sourceType: format }) }; } catch (e) {
         skipped.push([p, e.message]);
         files.delete(url);
-        return { ...r, format, source: src };
+        return guess ? r : { ...r, format, source: src };
       }
     },
   });
@@ -144,6 +149,8 @@ export function install(opts = {}) {
       });
     }
   }
+
+  if (process.env.BECAUSE_STATS) process.on('exit', () => { process.stderr.write(`because: ${files.size} files, ${rt.sites.length} places, ${rt.trace.n} rows, ${skipped.length} skipped ${skipped.slice(0, 3).join(' ')}\n`); });
 
   const api = { rt, why, files, prints, skipped, name, tell: (steps, o) => tell(steps, { color, name, ...o }), storyOf };
   globalThis[Symbol.for('because')] = api;
