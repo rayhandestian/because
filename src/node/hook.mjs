@@ -89,18 +89,19 @@ export function install(opts = {}) {
       if (!url.startsWith('file:')) return r;
       const p = fileURLToPath(url);
       // a `require`d .js file outside a package with a type has no format yet; it is CommonJS unless it does not parse
-      const guess = (r.format === undefined || r.format === null) && /\.(js|cjs)$|\/[^.]+$/.test(p);
+      const guess = (r.format === undefined || r.format === null || r.format === 'typescript') && /\.([cm]?[jt]s)$|\/[^.]+$/.test(p);
       if (!(guess || /^(module|commonjs|module-typescript|commonjs-typescript)$/.test(r.format)) || !wanted(p)) return r;
       // for `require` Node leaves reading the file to itself
       let src = r.source === null || r.source === undefined ? fs.readFileSync(p, 'utf8') : typeof r.source === 'string' ? r.source : Buffer.from(r.source).toString('utf8');
       if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
-      let format = guess ? 'commonjs' : r.format;
+      let format = guess ? (/ts$/.test(p) ? 'commonjs-typescript' : 'commonjs') : r.format;
       const typed = src;
       if (format.endsWith('-typescript')) { src = quietly(() => module.stripTypeScriptTypes(src)); format = format.replace('-typescript', ''); }
       const file = { id: files.size, name: p, url };
       files.set(url, file);
       try {
         const source = instrument(src, { sites: rt.sites, file, sourceType: format });
+        const i = skipped.findIndex(x => x[0] === p); if (i >= 0) skipped.splice(i, 1); // it was a module after all
         if (typed.length === src.length) file.src = typed; // show what was written, types included
         return { ...r, format: guess ? r.format : format, source: format === 'commonjs' ? source + exportsOf(file.ast) : source };
       } catch (e) {
