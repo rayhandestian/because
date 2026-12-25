@@ -1,5 +1,5 @@
 TypeError: Cannot read properties of undefined (reading 'n')
-    at file:///home/claude/because/test/stories/nothing-found.js:4
+    at nothing-found.js:4
 
   Because:
 

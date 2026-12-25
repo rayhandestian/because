@@ -1,5 +1,5 @@
 TypeError: users.getAll is not a function
-    at file:///home/claude/because/test/stories/not-a-function.js:4
+    at not-a-function.js:4
 
   Because:
 

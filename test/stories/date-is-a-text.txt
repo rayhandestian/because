@@ -1,5 +1,5 @@
 TypeError: t.due.getFullYear is not a function
-    at file:///home/claude/because/test/stories/date-is-a-text.js:3
+    at date-is-a-text.js:3
 
   Because:
 

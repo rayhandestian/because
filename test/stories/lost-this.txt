@@ -1,7 +1,7 @@
 TypeError: Cannot read properties of undefined (reading 'count')
-    at up (file:///home/claude/because/test/stories/lost-this.js:4)
+    at up (lost-this.js:4)
     at Array.forEach (<anonymous>)
-    at file:///home/claude/because/test/stories/lost-this.js:7
+    at lost-this.js:7
 
   Because:
 

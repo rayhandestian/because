@@ -1,6 +1,6 @@
 TypeError: Reduce of empty array with no initial value
     at Array.reduce (<anonymous>)
-    at file:///home/claude/because/test/stories/empty-reduce.js:4
+    at empty-reduce.js:4
 
   Because:
 

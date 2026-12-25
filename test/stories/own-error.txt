@@ -1,6 +1,6 @@
 RangeError: not enough money
-    at withdraw (file:///home/claude/because/test/stories/own-error.js:3)
-    at file:///home/claude/because/test/stories/own-error.js:8
+    at withdraw (own-error.js:3)
+    at own-error.js:8
 
   Because:
 

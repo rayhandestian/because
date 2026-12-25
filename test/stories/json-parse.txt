@@ -1,6 +1,6 @@
 SyntaxError: Expected double-quoted property name in JSON at position 18 (line 1 column 19)
     at JSON.parse (<anonymous>)
-    at file:///home/claude/because/test/stories/json-parse.js:3
+    at json-parse.js:3
 
   Because:
 

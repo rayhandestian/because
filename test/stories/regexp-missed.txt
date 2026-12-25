@@ -1,5 +1,5 @@
 TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
-    at file:///home/claude/because/test/stories/regexp-missed.js:3
+    at regexp-missed.js:3
 
   Because:
 

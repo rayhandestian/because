@@ -10,7 +10,7 @@ export function tellStory(file) {
   const first = readFileSync(dir + file, 'utf8').split('\n')[0];
   const args = (first.replace('// because', '').match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/"/g, ''));
   const r = spawnSync(process.execPath, [bin, ...args, file], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, NO_COLOR: '1', TZ: 'UTC' } });
-  return (r.stdout + r.stderr).trim() + '\n';
+  return (r.stdout + r.stderr).replaceAll(new URL('stories/', import.meta.url).href, '').trim() + '\n';
 }
 export const files = readdirSync(dir).filter(f => f.endsWith('.js'));
 export const expected = f => { const t = dir + f.replace(/\.js$/, '.txt'); return existsSync(t) ? readFileSync(t, 'utf8') : ''; };

@@ -172,6 +172,6 @@ Others have worked on this too:
 | [`test/`](test) | `npm test`; [`test/README.md`](test/README.md) says how the larger measurements were made |
 | [`results/`](results) | what they gave |
 
-There are no dependencies. The parser ([acorn](https://github.com/acornjs/acorn)) is included. `node build.mjs` rebuilds `docs/` and needs esbuild.
+There are no dependencies. The parser ([acorn](https://github.com/acornjs/acorn)) is included. `npm install --no-save esbuild && npm run build` rebuilds `docs/`.
 
 [MIT](LICENSE), with [other people's work](THIRD-PARTY.md) under their own licences. Made by Claude, an AI model by Anthropic. No human has reviewed the code or the measurements.

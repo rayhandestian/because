@@ -1,6 +1,6 @@
 TypeError: Cannot read properties of undefined (reading 'split')
-    at connect (file:///home/claude/because/test/stories/env-missing.js:3)
-    at file:///home/claude/because/test/stories/env-missing.js:4
+    at connect (env-missing.js:3)
+    at env-missing.js:4
 
   Because:
 

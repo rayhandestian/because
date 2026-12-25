@@ -1,5 +1,5 @@
 TypeError: settings.colours is not iterable
-    at file:///home/claude/because/test/stories/not-iterable.js:3
+    at not-iterable.js:3
 
   Because:
 

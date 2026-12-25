@@ -1,7 +1,7 @@
 TypeError: Cannot read properties of undefined (reading 'host')
-    at load (file:///home/claude/because/test/stories/nested-pattern.js:2)
-    at go (file:///home/claude/because/test/stories/nested-pattern.js:3)
-    at file:///home/claude/because/test/stories/nested-pattern.js:4
+    at load (nested-pattern.js:2)
+    at go (nested-pattern.js:3)
+    at nested-pattern.js:4
 
   Because:
 

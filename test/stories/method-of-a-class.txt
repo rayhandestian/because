@@ -1,5 +1,5 @@
 TypeError: (intermediate value).additem is not a function
-    at file:///home/claude/because/test/stories/method-of-a-class.js:3
+    at method-of-a-class.js:3
 
   Because:
 

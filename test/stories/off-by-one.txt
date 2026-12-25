@@ -2,7 +2,7 @@ ADA
 BO
 
 TypeError: Cannot read properties of undefined (reading 'toUpperCase')
-    at file:///home/claude/because/test/stories/off-by-one.js:3
+    at off-by-one.js:3
 
   Because:
 
