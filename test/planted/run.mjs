@@ -8,7 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mutants } from './mutate.mjs';
+import { mutants, read } from './mutate.mjs';
 
 const [libs, per, seed, out, ...mods] = process.argv.slice(2);
 const child = path.join(path.dirname(fileURLToPath(import.meta.url)), 'child.mjs');
@@ -21,7 +21,7 @@ const jobs = [];
 for (const m of mods) {
   const at = SRC[m] || 'src', dir = path.join(libs, m, at);
   const all = [];
-  for (const f of fs.readdirSync(dir, { recursive: true }).filter(x => x.endsWith('.js') && x !== 'index.js' && !x.includes('__tests')).sort()) mutants(fs.readFileSync(path.join(dir, f), 'utf8')).forEach((x, i) => { if (!x.multi) all.push({ mod: m, file: f, i, ...x }); });
+  for (const f of fs.readdirSync(dir, { recursive: true }).filter(x => /\.(js|ts)$/.test(x) && !x.endsWith('.d.ts') && x !== 'index.js' && !x.includes('__tests')).sort()) mutants(read(path.join(dir, f))).forEach((x, i) => { if (!x.multi) all.push({ mod: m, file: f, i, ...x }); });
   // as many of each kind as there are
   const kinds = {};
   for (const x of all) (kinds[x.kind] ||= []).push(x);

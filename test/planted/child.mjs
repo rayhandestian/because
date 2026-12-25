@@ -5,7 +5,7 @@ import path from 'node:path';
 import module from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { way } from '../../src/text.js';
-import { mutants, apply } from './mutate.mjs';
+import { mutants, apply, read } from './mutate.mjs';
 
 const SRC = { 'commander.js': 'lib', ramda: 'source', csstree: 'lib', async: 'lib' };
 const [libs, mod, mode, file, index, tfile, tnum] = process.argv.slice(2);
@@ -19,6 +19,8 @@ export const LIBS = {
   ramda: { src: 'source', test: 'test', files: /^[^/]+\.js$/ },
   csstree: { src: 'lib', test: 'lib/__tests', files: /^[^/]+\.js$/, setup: 'lib/__tests/helpers/setup.js' },
   async: { src: 'lib', test: 'test', files: /^[^/]+\.js$/ },
+  'markdown-it': { src: 'src', test: 'test/markdown-it', files: /^(?!pathological).*\.test\.mjs$/ },
+  'js-yaml': { src: 'src', test: 'test/core', files: /^(?!pathological|dist|dump-fuzzy).*\.test\.mjs$/ },
 };
 const own = LIBS[mod] || { src: 'src', test: 'test', files: /-test\.js$/ };
 const shim = 'data:text/javascript,' + encodeURIComponent('import assert from "node:assert"; export {assert}; export const {it, test, describe, suite, expect, before, after, beforeEach, afterEach, mock} = globalThis.__tests; export default test;');
@@ -37,15 +39,16 @@ if (LIBS[mod]) Object.assign(globalThis, { it, describe, context: describe, befo
 
 const resolved = s => {
   if (s === 'vitest' || (s === 'node:test' && LIBS[mod])) return shim;
+  if (s === mod && fs.existsSync(path.join(root, 'src/index.ts'))) return pathToFileURL(path.join(root, 'src/index.ts')).href;
   const m = /^(d3-[\w-]+|internmap)$/.exec(s);
   if (m && fs.existsSync(path.join(libs, m[1], 'src/index.js'))) return pathToFileURL(path.join(libs, m[1], 'src/index.js')).href;
   return null;
 };
 module.registerHooks({
-  resolve(s, c, n) { const r = resolved(s); return r ? { url: r, format: 'module', shortCircuit: true } : n(s, c); },
+  resolve(s, c, n) { const r = resolved(s); return r ? { url: r, ...(r.endsWith('.ts') ? {} : { format: 'module' }), shortCircuit: true } : n(s, c); },
   load(url, c, n) {
     if (target && url === pathToFileURL(target).href) {
-      const src = fs.readFileSync(target, 'utf8');
+      const src = read(target);
       return { format: 'module', shortCircuit: true, source: apply(src, mutants(src)[+index]) };
     }
     return n(url, c);

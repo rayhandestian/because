@@ -1,8 +1,12 @@
 // Small mistakes of the kind people make, each on one line of code.
+import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import * as acorn from '../../vendor/acorn.mjs';
 
 Object.setPrototypeOf(acorn.defaultOptions, null); // csstree's tests put a trap on Object.prototype
 Object.setPrototypeOf(acorn.Node.prototype, null);
+
+export const read = f => { const s = fs.readFileSync(f, 'utf8'); return f.endsWith('.ts') ? stripTypeScriptTypes(s) : s; };
 
 const SWAP = { '+': '-', '-': '+', '*': '/', '/': '*', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '===': '!==', '!==': '===', '==': '!=', '!=': '==', '&&': '||', '||': '&&', '%': '*', '**': '*' };
 

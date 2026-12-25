@@ -74,7 +74,6 @@ export function createWhy(rt) {
       case 'DECL': case 'DEF': case 'SET': case 'PUT': case 'FIELD': case 'PROP': case 'JOIN': case 'RETURN': case 'THROW': case 'CATCH':
       case 'IMPORT': case 'GLOBAL': case 'ITEM': case 'TAKE': case 'GET': case 'AWAIT': case 'PARAM': return r.a;
       case 'YIELD': return r.a;
-      case 'RES': return r.a;
       default: return 0;
     }
   }
