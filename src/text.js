@@ -28,7 +28,7 @@ export function way(st, prev, again) {
   return hops.length > 4 ? [...hops.slice(0, 2), ...hops.slice(-2)] : hops;
 }
 export function sentence(st) {
-  return st.title.replace(/^(this|the|it|an|a|line|nothing|these|there)\b/, w => w[0].toUpperCase() + w.slice(1));
+  return st.title.replace(/^(this|the|it|an|a|line|nothing|these|there|after)\b/, w => w[0].toUpperCase() + w.slice(1));
 }
 export function whenText(st, prev) {
   if (!st.when) return '';

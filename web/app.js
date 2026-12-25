@@ -37,14 +37,21 @@ canvas~.because-console{border-top:1px solid #ddd8ca;max-height:150px;padding:10
 .because-line{min-height:1.6em}.because-line .odd{color:#c92a2a}.because-line.crash{color:#c92a2a;font-weight:700}.because-line.warn{color:#935d00}.because-line.error{color:#c92a2a}
 .because-lit{background:#ffe89a}`;
 
+// The runtime goes into the frame as text. As a file it would belong to another origin than the closed-off frame, and the
+// browser would hide every error that passes through it.
+let library = null;
+const runtime = () => library || (library = fetch('because.js').then(r => r.text()).then(t => t.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')));
+
 async function start() {
   const mine = ++runNo;
   const src = text;
+  const lib = await runtime();
+  if (mine !== runNo) return;
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-scripts');
   f.title = 'What the program made';
   const here = new URL('.', location.href).href;
-  f.srcdoc = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Rec Code';src:url(${here}fonts/recursive-code.woff2) format('woff2');font-weight:300 800}${program.kind === 'html' ? FRAME_STYLE.replace('html{background:#fdfcf8}', '') : FRAME_STYLE}</style><body><script src="${here}because.js"></script><script>Because.serveFrame(window)</script>`;
+  f.srcdoc = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Rec Code';src:url(${here}fonts/recursive-code.woff2) format('woff2');font-weight:300 800}${program.kind === 'html' ? FRAME_STYLE.replace('html{background:#fdfcf8}', '') : FRAME_STYLE}</style><body><script>${lib}</script><script>Because.serveFrame(window)</script>`;
   const size = program.size || [640, 420];
   f.style.aspectRatio = program.kind === 'text' ? 'auto' : `${size[0]} / ${size[1]}`;
   if (program.kind === 'text') f.style.height = '420px';
@@ -58,7 +65,9 @@ async function start() {
   frame = f; calls = new Map();
   await ready;
   if (mine !== runNo) { f.remove(); return; }
+  const slow = setTimeout(() => { if (mine === runNo) say('Still busy …'); }, 700);
   const r = await call('start', { code: src, kind: program.kind === 'html' ? 'html' : 'js', name: program.file, size, base: here });
+  clearTimeout(slow);
   if (mine !== runNo) { f.remove(); return; }
   if (!r.ok) {
     f.remove(); frame = was.frame; calls = was.calls;

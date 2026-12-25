@@ -1361,6 +1361,11 @@ export function createWhy(rt) {
   function errorStory1(id, opts) {
     const f = faults.get(id);
     const r = row(id);
+    if (!f && r && !r.fixed && siteOf(r).type === 'LOOP') { // stopped from outside, in a loop that did not end
+      const [st] = conditionSteps({ id, kind: 'loop' });
+      st.title = `after ${r.b.toLocaleString('en')} rounds, \`${brief(siteOf(r), siteOf(r).test || siteOf(r).node, 40)}\` was still true`;
+      return [st, ...(st.next && !st.next.literal ? story(st.next.id, { ...opts, max: 5 }) : [])];
+    }
     if (!f || !r) {
       const steps = story(id, opts);
       return steps;

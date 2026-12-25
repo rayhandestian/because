@@ -8,6 +8,7 @@ const apply = Reflect.apply;
 const construct = Reflect.construct;
 const isArray = Array.isArray;
 const getProto = Object.getPrototypeOf;
+const now = Date.now.bind(Date); // the playground gives programs a clock that can be stopped; ours has to go on
 const getDesc = Object.getOwnPropertyDescriptor;
 const has = Object.prototype.hasOwnProperty;
 const hasOwn = (o, k) => apply(has, o, [k]);
@@ -934,7 +935,7 @@ export function createRuntime(options = {}) {
   }
 
   const STOP = new Error('This program was stopped because it had been busy for too long.');
-  function tick() { if (B.stopAt && Date.now() > B.stopAt) throw STOP; }
+  function tick() { if (B.stopAt && now() > B.stopAt) { errRows.set(STOP, B.k); throw STOP; } }
 
   const iterators = new SafeWeakMap(); // iterator object -> (index, value) => id
   const models = new SafeMap();
@@ -942,7 +943,7 @@ export function createRuntime(options = {}) {
   if (!host.stored) host.stored = () => {};
 
   const rt = {
-    B, brought, weigh, sites, proxies, copyIds, cat, trace, shadows, fnInfo, cells, genObjs, iterators, models, pure, host, globals, reg, faults, errRows, blame, entered, STOP, modules,
+    B, now, brought, weigh, sites, proxies, copyIds, cat, trace, shadows, fnInfo, cells, genObjs, iterators, models, pure, host, globals, reg, faults, errRows, blame, entered, STOP, modules,
     node, nodeX, shadowOf, valueOf, staticValue, lookup, native, invoke, callAny, callback, touch, why, info, same, isObj, make, stored,
     startJob() { B.k = 0; B.deep = 0; B.pend = null; },
   };

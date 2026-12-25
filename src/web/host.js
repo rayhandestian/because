@@ -23,7 +23,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
   const prints = [];
   const errors = [];
 
-  const guard = () => { rt.B.stopAt = Date.now() + budgetMs; };
+  const guard = () => { rt.B.stopAt = rt.now() + budgetMs; };
   const failed = e => {
     const id = rt.why(e);
     const rec = { error: e, id, message: e && e.message !== undefined ? `${e.name || 'Error'}: ${e.message}` : String(e) };
@@ -101,7 +101,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
 
   function plain(steps) {
     return steps.map((s, i) => ({
-      kind: s.kind, title: sentence(s), note: s.note || null, id: s.id, value: s.value === undefined ? 'undefined' : show(s.value, 60),
+      kind: s.kind, title: sentence(s), note: s.note || null, id: s.id, value: s.value === undefined ? 'undefined' : why.showAt(s.value, s.id, 60),
       file: s.file ? s.file.id : null, name: s.file ? s.file.name : null, line: s.line || 0, from: s.from, to: s.to, start: s.start, end: s.end,
       when: whenText(s, steps[i - 1]).replace(/^, /, ''),
       marks: (s.marks || []).filter(m => m.ast).map(m => ({ start: m.start, end: m.end, text: m.text, id: m.id || 0, odd: !!m.odd, literal: !!m.literal, color: colorOf(m.v) })),
