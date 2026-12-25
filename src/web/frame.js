@@ -150,13 +150,15 @@ export function lens(win, up) {
       default: return { call: `<${t.el.nodeName.toLowerCase()}>` };
     }
   }
+  let edge = null; // where a line to this thing should end, so that it does not run across the text
   function showTarget(t) {
-    wipe();
+    wipe(); edge = null;
     if (t.kind === 'canvas') showLayer(t.canvas, t.layer);
     else {
       if (!box.isConnected) doc.documentElement.append(over, box);
       const r = t.kind === 'text' ? (() => { const g = doc.createRange(); g.selectNodeContents(t.node); return g.getBoundingClientRect(); })() : t.el.getBoundingClientRect();
       Object.assign(box.style, { display: 'block', left: `${r.left - 3}px`, top: `${r.top - 2}px`, width: `${r.width + 6}px`, height: `${r.height + 4}px` });
+      edge = { x: Math.max(3, r.left - 3), y: Math.max(3, r.top) + r.height / 2 };
     }
   }
 
@@ -208,7 +210,7 @@ export function lens(win, up) {
     if (t.key === lastKey) { up({ ev: 'move', x, y }); return; }
     lastKey = t.key;
     showTarget(t);
-    up({ ev: 'hover', x, y, light: lightOf(t), label: labelOf(t) });
+    up({ ev: 'hover', x, y, edge, light: lightOf(t), label: labelOf(t) });
   }
   function onLeave() {
     if (!hovering) return;
@@ -230,7 +232,7 @@ export function lens(win, up) {
     const questions = questionsFor(t);
     // the text itself, or the first question there is
     const first = questions[0];
-    up({ ev: 'pick', x: e.clientX, y: e.clientY, label: labelOf(t), light: lightOf(t), questions, key: first && first.key, steps: first ? answer(first.key) : [] });
+    up({ ev: 'pick', x: e.clientX, y: e.clientY, edge, label: labelOf(t), light: lightOf(t), questions, key: first && first.key, steps: first ? answer(first.key) : [] });
   }
   function drop() { picked = null; wipe(); up({ ev: 'drop' }); }
   win.addEventListener('pointermove', onMove, true);

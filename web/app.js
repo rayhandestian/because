@@ -178,7 +178,7 @@ function threads(from, spans, origin) {
   const g = $('lines');
   if (!from && !origin) { g.replaceChildren(); return; }
   let x0, y0;
-  if (origin) { x0 = origin.x; y0 = origin.y; } else { const r = frame.getBoundingClientRect(); x0 = r.left + from.x; y0 = r.top + from.y; }
+  if (origin) { x0 = origin.x; y0 = origin.y; } else { const r = frame.getBoundingClientRect(); const p = from.edge || from; x0 = r.left + p.x; y0 = r.top + p.y; }
   const box = code.getBoundingClientRect(), sheet = $('sheet').getBoundingClientRect();
   const ends = [];
   const used = new Set();
