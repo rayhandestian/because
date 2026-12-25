@@ -343,7 +343,18 @@ export function installModels(rt) {
   });
   const bound = new SafeWeakMap();
   model(FP.bind, (s, f, o, io, args, ids) => {
-    const r = run(s, f, o, args, io, ids);
+    let target = o;
+    if (fnInfo.has(o) && !fnInfo.get(o).cls) {
+      // whoever calls the bound function, even the browser, the bound arguments keep their ids
+      const given = ids.slice(1), inf = fnInfo.get(o);
+      target = function (...a) {
+        if (new.target) return Reflect.construct(o, a, new.target === target ? o : new.target);
+        const list = given.slice(); while (list.length < a.length) list.push(0);
+        return invoke(s, inf, o, io, this, ids[0] || 0, a, list);
+      };
+      for (const k of ['name', 'length']) { const d = Object.getOwnPropertyDescriptor(o, k); if (d && 'value' in d) Object.defineProperty(target, k, d); }
+    }
+    const r = run(s, f, target, args, io, ids);
     if (fnInfo.has(o) && !fnInfo.get(o).cls) {
       bound.set(r, true);
       models.weak.set(r, (s2, f2, th, ti, a2, i2) => invoke(s2, fnInfo.get(o), o, io, args[0], ids[0] || 0, [...args.slice(1), ...a2], [...ids.slice(1), ...i2]));

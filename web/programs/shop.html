@@ -1,0 +1,49 @@
+<!doctype html>
+<title>Shop</title>
+<style>
+  body { font: 17px/1.5 system-ui, sans-serif; margin: 0; background: #fff7ec; color: #3a2a1a; }
+  main { max-width: 440px; margin: 26px auto; }
+  h1 { font-size: 26px; margin: 0 0 10px; }
+  li { display: flex; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid #ecd9c0; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li span { flex: 1; }
+  button { font: inherit; border: 0; border-radius: 5px; background: #b5541c; color: white; padding: 4px 14px; }
+  .sum { font-size: 20px; font-weight: 700; }
+</style>
+<div id="root"></div>
+<script src="lib/react.js"></script>
+<script>
+const h = React.createElement;
+
+const products = [
+  { name: 'Rye bread', price: '3.20' },
+  { name: 'Butter', price: '2.10' },
+  { name: 'Honey', price: '6.50' },
+];
+
+function Product({ name, price, onAdd }) {
+  return h('li', null,
+    h('span', null, name),
+    `€ ${price}`,
+    h('button', { onClick: () => onAdd(price) }, 'Add'));
+}
+
+function Shop() {
+  const [sum, setSum] = React.useState(0);
+  const add = price => setSum(sum + price);
+  return h('main', null,
+    h('h1', null, 'Breakfast'),
+    h('ul', null, products.map(p =>
+      h(Product, { key: p.name, onAdd: add, ...p }))),
+    h('p', { className: 'sum' }, `To pay: € ${sum}`));
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(h(Shop));
+
+// Somebody buys bread and honey
+setTimeout(() => {
+  const buttons = document.querySelectorAll('button');
+  buttons[0].click();
+  setTimeout(() => buttons[2].click(), 300);
+}, 300);
+</script>

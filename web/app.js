@@ -1,6 +1,7 @@
 // The page around the program: the code on the left, what it made on the right, and chalk lines between them.
 
 import { programs } from './programs.js';
+import { stepView, ticks } from '../src/web/story-view.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code'), base = $('base'), lit = $('lit'), edit = $('edit'), gutter = $('gutter'), stage = $('stage'), status = $('status');
@@ -11,6 +12,7 @@ let program = null; // the example that is shown
 let text = ''; // the code as it is now
 let starts = [0];
 let frame = null, calls = new Map(), callNo = 0, runNo = 0;
+let main = 0; // the number of the file that is shown; libraries may come before it
 let playing = true, using = false, asked = null, story = [];
 
 // ---- talking to the frame ----------------------------------------------------------------------------------------------
@@ -56,13 +58,14 @@ async function start() {
   frame = f; calls = new Map();
   await ready;
   if (mine !== runNo) { f.remove(); return; }
-  const r = await call('start', { code: src, kind: program.kind === 'html' ? 'html' : 'js', name: program.file, size });
+  const r = await call('start', { code: src, kind: program.kind === 'html' ? 'html' : 'js', name: program.file, size, base: here });
   if (mine !== runNo) { f.remove(); return; }
   if (!r.ok) {
     f.remove(); frame = was.frame; calls = was.calls;
     say(`${r.bad.message}${r.bad.line ? `, line ${r.bad.line}` : ''}`, true, r.bad.line);
     return;
   }
+  main = r.main;
   if (old) old.remove();
   f.style.position = ''; f.style.visibility = '';
   playing = true; using = false; asked = null; story = [];
@@ -71,7 +74,7 @@ async function start() {
   draw();
   $('step').disabled = $('scrub').disabled = !r.canvas;
   $('play').disabled = !r.busy;
-  setTimeout(() => { if (mine === runNo) call('coverage', 0).then(marksNever); }, r.busy ? 900 : 0);
+  setTimeout(() => { if (mine === runNo) call('coverage', main).then(marksNever); }, r.busy ? 900 : 0);
 }
 const pending = new Map();
 
@@ -86,6 +89,7 @@ const events = {
   escape() { if (using) setUse(false); else call('drop'); },
   crash({ message, index }) { void index; say(message, true); },
   async pick(d) {
+    if (!d.light.length) { const s = d.steps.find(x => x.file === main); if (s) d.light = [{ file: main, start: s.start, end: s.end, w: 1 }]; }
     asked = d; playing = false; draw();
     light(d.light); threads(d, d.light); reveal(d.light, 0);
     ask(d.questions, d.key, d.steps);
@@ -124,7 +128,7 @@ function light(spans) {
   const top = Math.max(...spans.map(s => s.w), 0);
   const lines = new Set();
   for (const s of spans) {
-    if (s.file !== 0 || s.end <= s.start) continue;
+    if (s.file !== main || s.end <= s.start) continue;
     if (s.w >= top - 0.001) lines.add(lineOf(s.start));
     let a = s.start;
     for (let l = lineOf(a); a < s.end && l < starts.length; l++) {
@@ -150,7 +154,7 @@ function unlight() { last = null; document.body.classList.remove('asking'); lit.
 let revealTimer = 0;
 function reveal(spans, wait) { // bring the brightest line into view
   clearTimeout(revealTimer);
-  const s = spans.filter(x => x.file === 0).sort((a, b) => b.w - a.w)[0];
+  const s = spans.filter(x => x.file === main).sort((a, b) => b.w - a.w)[0];
   if (!s) return;
   const go = () => {
     const y = TOP + lineOf(s.start) * LH, h = code.clientHeight;
@@ -176,7 +180,7 @@ function threads(from, spans, origin) {
   const box = code.getBoundingClientRect(), sheet = $('sheet').getBoundingClientRect();
   const ends = [];
   const used = new Set();
-  for (const s of spans.filter(q => q.file === 0).sort((a, b) => b.w - a.w)) {
+  for (const s of spans.filter(q => q.file === main).sort((a, b) => b.w - a.w)) {
     const l = lineOf(s.start);
     if (used.has(l)) continue;
     used.add(l);
@@ -215,10 +219,10 @@ edit.addEventListener('pointermove', e => {
   pointTimer = setTimeout(async () => {
     if (pointed === null || document.activeElement === edit && typing) { call('unreach'); if (asked) light(asked.light); else unlight(); return; }
     const p = pointed;
-    const re = await call('reach', 0, p);
+    const re = await call('reach', main, p);
     if (p !== pointed) return;
     if (!re) { if (asked) light(asked.light); else unlight(); return; }
-    light([{ file: 0, start: re.node.start, end: re.node.end, w: 1 }]);
+    light([{ file: main, start: re.node.start, end: re.node.end, w: 1 }]);
     threads(null);
     if (!asked) hint(reachText(re));
   }, 40);
@@ -236,7 +240,7 @@ function reachText(re) {
 gutter.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
-  const r = await call('line', 0, +b.dataset.line);
+  const r = await call('line', main, +b.dataset.line);
   if (!r) return;
   asked = { light: spansOf(r.steps), questions: [], key: null };
   light(asked.light); threads(null);
@@ -245,7 +249,6 @@ gutter.addEventListener('click', async e => {
 
 // ---- the answer --------------------------------------------------------------------------------------------------------
 
-const ticks = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
 function hint(t) { $('hint').innerHTML = ticks(t || program.hint); $('hint').hidden = false; }
 function clearAnswer() { $('questions').replaceChildren(); $('story').replaceChildren(); hint(); }
 function ask(questions, key, steps) {
@@ -264,30 +267,12 @@ function showStory(steps, title) {
   story = steps || [];
   $('hint').hidden = !title;
   if (title) { $('hint').textContent = title; $('questions').replaceChildren(); }
-  $('story').replaceChildren(...story.map(stepView));
-}
-const ENDS = new Set(['literal', 'object', 'outside', 'empty', 'function', 'lost']);
-function stepView(s, i) {
-  const li = document.createElement('li');
-  li.className = `stepx${ENDS.has(s.kind) && i === story.length - 1 ? ' end' : ''}${s.kind === 'missing' || s.kind === 'error' || s.kind === 'not' ? ' wrong' : ''}`;
-  const h = document.createElement('h3'); h.innerHTML = ticks(s.title); li.append(h);
-  if (s.file !== null) {
-    const w = document.createElement('p'); w.className = 'where';
-    w.textContent = `line ${s.line}${s.when ? ', ' + s.when : ''}`;
-    li.append(w);
-    const prev = story[i - 1];
-    if (!(prev && prev.from === s.from && prev.to === s.to && prev.file === s.file && s.marks.every(m => m.literal || prev.marks.some(q => q.start === m.start)))) { const x = excerpt(s, i); if (x) li.append(x); }
-    li.addEventListener('pointerenter', () => { light([{ file: s.file, start: s.start, end: s.end, w: 1 }, ...s.marks.map(m => ({ file: s.file, start: m.start, end: m.end, w: 0.95 }))]); reveal(last, 0); stepThread(li, s); });
-    li.addEventListener('pointerleave', () => { if (asked) light(asked.light); threads(null); });
-  }
-  if (s.pieces && s.pieces.length > 1) {
-    const p = document.createElement('div'); p.className = 'pieces';
-    p.append(...s.pieces.map(q => { const b = document.createElement('button'); b.type = 'button'; b.textContent = q.text; b.onclick = () => follow(i, q.id); return b; }));
-    li.append(p);
-  }
-  if (s.note) { const n = document.createElement('p'); n.className = 'note'; n.innerHTML = ticks(s.note); li.append(n); }
-  if (s.more) for (const m of s.more) { const p = document.createElement('p'); p.className = 'where'; p.textContent = m.text; li.append(p); }
-  return li;
+  $('story').replaceChildren(...story.map((_, i) => stepView(story, i, {
+    doc: document, source: () => text, follow,
+    columns: () => Math.floor(($('right').clientWidth - 26 - 24) / charWidth14()),
+    enter: (s, li) => { light([{ file: s.file, start: s.start, end: s.end, w: 1 }, ...s.marks.map(m => ({ file: s.file, start: m.start, end: m.end, w: 0.95 }))]); reveal(last, 0); stepThread(li, s); },
+    leave: () => { if (asked) light(asked.light); threads(null); },
+  })));
 }
 function stepThread(li, s) {
   const r = li.getBoundingClientRect();
@@ -300,54 +285,9 @@ async function follow(i, id) {
   showStory([...story.slice(0, i + 1), ...more]);
 }
 
-// A line of code with the values it worked with written underneath.
-function excerpt(s, i) {
-  const src = text;
-  const marks = s.marks.filter(m => !m.literal || s.marks.length === 1);
-  const list = marks.length ? marks : [{ start: s.start, end: s.end, text: '', none: true }];
-  const rows = [...new Set([lineOf(s.start), ...list.map(m => lineOf(m.start))])].sort((a, b) => a - b).slice(0, 4);
-  const box = document.createElement('div'); box.className = 'ex';
-  const cut = Math.min(...rows.map(l => /^\s*/.exec(lineText(l))[0].length));
-  const wide = Math.max(28, Math.floor(($('right').clientWidth - 26 - 24) / charWidth14()));
-  for (const l of rows) {
-    const raw = lineText(l);
-    const here = list.filter(m => lineOf(m.start) === l).map(m => ({ ...m, a: m.start - starts[l], b: Math.min(raw.length, Math.max(m.start - starts[l] + 1, m.end - starts[l])) })).sort((p, q) => p.a - q.a || q.b - p.b);
-    let from = cut;
-    const first = here.length ? here[0].a : cut, lastEnd = here.length ? Math.max(...here.map(m => Math.max(m.a + m.text.length, Math.min(m.b, m.a + 30)))) : raw.length;
-    if (lastEnd - cut > wide) from = Math.max(cut, Math.min(first - 2, lastEnd - wide));
-    const shown = raw.slice(from, from + wide);
-    const line = document.createElement('div'); line.className = 'src';
-    // the innermost marks get the underline; an outer one keeps its value
-    const under = new Array(shown.length).fill(null);
-    for (const m of here) for (let c = m.a; c < m.b; c++) if (c - from >= 0 && c - from < shown.length) under[c - from] = m;
-    let c = 0;
-    while (c < shown.length) { let e = c; while (e < shown.length && under[e] === under[c]) e++; const t = shown.slice(c, e); if (under[c]) { const u = document.createElement('u'); u.textContent = t; u.className = under[c].odd ? 'odd' : under[c].none ? 'plain' : ''; line.append(u); } else line.append(t); c = e; }
-    if (from > cut) line.prepend('');
-    box.append(line);
-    let left = here.filter(m => m.text);
-    while (left.length) {
-      const row = [], rest = [];
-      for (let j = left.length - 1; j >= 0; j--) { const m = left[j]; const nx = row.length ? row[0].a : Infinity; const len = m.text.length + (m.color ? 2 : 0); if (m.a + len + 1 < nx || !row.length) row.unshift(m); else rest.unshift(m); }
-      const v = document.createElement('div'); v.className = 'vals';
-      for (const m of row) {
-        const b = document.createElement('button'); b.type = 'button';
-        const col = Math.max(0, Math.min(m.a - from, wide - m.text.length));
-        b.style.left = `${col}ch`;
-        if (m.color) { const sw = document.createElement('i'); sw.style.background = m.color; b.append(sw); }
-        b.append(m.text);
-        b.className = `${m.odd ? 'odd ' : ''}${s.followed === m.id && m.id ? 'on' : ''}`;
-        if (m.id) { b.title = 'Where did this come from?'; b.onclick = () => follow(i, m.id); } else b.disabled = true;
-        v.append(b);
-      }
-      box.append(v);
-      left = rest;
-    }
-  }
-  void src;
-  return box;
-}
 let w14 = 0;
 function charWidth14() { if (w14) return w14; const e = document.createElement('span'); e.style.cssText = 'font:14px var(--mono);position:absolute;visibility:hidden;white-space:pre'; e.textContent = 'x'.repeat(100); document.body.append(e); w14 = e.getBoundingClientRect().width / 100; e.remove(); return w14 || 8.4; }
+
 
 // ---- controls ----------------------------------------------------------------------------------------------------------
 

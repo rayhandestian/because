@@ -14,12 +14,14 @@ const programs = [
   { id: 'bricks', name: 'A game with two bugs', file: 'bricks.js', kind: 'canvas', hint: 'Two things are wrong here: the score, and one brick that never breaks. Click on them.', use: 'Play with the arrow keys. Press Escape to ask again.' },
   { id: 'chart', name: 'A chart with a bug', file: 'chart.js', kind: 'canvas', hint: 'July has left the chart, and “Best month” is wrong. Click on the number, or drag the slider to see the chart being painted.' },
   { id: 'letter', name: 'A page with bugs', file: 'orders.html', kind: 'html', size: [640, 400], hint: 'Click on a word that looks wrong.' },
+  { id: 'shop', name: 'A React app with a bug', file: 'shop.html', kind: 'html', size: [640, 400], hint: 'The sum is wrong. Click on it: the answer goes straight through React, to the line in the shop that is to blame.' },
   { id: 'yours', name: 'Your program', file: 'program.js', kind: 'canvas', hint: 'Change the code, and the program starts again.' },
 ].map(p => ({ ...p, code: read({ orders: 'letter.html', program: 'blank.js' }[p.file.split('.')[0]] || p.file) }));
 
 fs.mkdirSync(docs, { recursive: true });
 const common = { bundle: true, minify: true, logLevel: 'warning', target: 'es2022' };
 await build({ ...common, entryPoints: [path.join(here, 'src/web/entry.js')], format: 'iife', globalName: 'Because', outfile: path.join(docs, 'because.js'), banner: { js: '"use strict";/* because, MIT; contains acorn, MIT, (C) Marijn Haverbeke and others */' } });
+await build({ ...common, entryPoints: [path.join(here, 'src/web/page.js')], format: 'iife', outfile: path.join(docs, 'page.js'), loader: { '.css': 'text' }, banner: { js: '"use strict";/* because, MIT; contains acorn, MIT, (C) Marijn Haverbeke and others */' } });
 await build({
   ...common, entryPoints: [path.join(web, 'app.js')], format: 'esm', outfile: path.join(docs, 'app.js'),
   plugins: [{ name: 'programs', setup(b) { b.onResolve({ filter: /\/programs\.js$/ }, () => ({ path: 'programs', namespace: 'p' })); b.onLoad({ filter: /.*/, namespace: 'p' }, () => ({ contents: `export const programs = ${JSON.stringify(programs)}`, loader: 'js' })); } }],
@@ -29,4 +31,4 @@ let html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
 const terms = path.join(web, 'terms.json');
 if (fs.existsSync(terms)) for (const [id, t] of Object.entries(JSON.parse(fs.readFileSync(terms, 'utf8')))) html = html.replace(`id="${id}"></pre>`, `id="${id}">${t.replace(/\$/g, '$$$$')}</pre>`);
 fs.writeFileSync(path.join(docs, 'index.html'), html);
-for (const f of ['because.js', 'app.js', 'style.css']) console.log(f, (fs.statSync(path.join(docs, f)).size / 1024).toFixed(0) + ' kB');
+for (const f of ['because.js', 'page.js', 'app.js', 'style.css']) console.log(f, (fs.statSync(path.join(docs, f)).size / 1024).toFixed(0) + ' kB');

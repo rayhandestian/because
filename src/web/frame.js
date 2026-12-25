@@ -1,12 +1,12 @@
-// The inside of the playground's frame: runs the program, watches the pointer, paints the highlights, and talks to the
-// page around it in messages. The frame has no access to that page (it is sandboxed), so a shared program can do no harm.
+// The lens: watches the pointer, works out what is under it, paints the highlights and collects the answers. It tells
+// whoever is interested through `up`. In the playground that is the page around the frame, by message; the frame has no
+// other access to that page (it is sandboxed), so a program that somebody shares can do no harm.
 
 import { boot } from './host.js';
 
-export function serveFrame(win) {
+export function lens(win, up) {
   const doc = win.document;
-  const up = (m) => win.parent.postMessage(m, '*');
-  let h = null, mode = 'ask', moment = null, picked = null, held = false, hovering = false, lastKey = '';
+  let h = null, mode = 'ask', foreign = () => false, moment = null, picked = null, held = false, hovering = false, lastKey = '';
   const real = { raf: win.requestAnimationFrame.bind(win), timeout: win.setTimeout.bind(win), clear: win.clearTimeout.bind(win), now: win.performance.now.bind(win.performance) };
 
   // ---- overlay -----------------------------------------------------------------------------------------------------
@@ -85,7 +85,7 @@ export function serveFrame(win) {
 
   function under(x, y) {
     const e = doc.elementFromPoint(x, y);
-    if (!e) return null;
+    if (!e || (e.closest && e.closest('[data-because]'))) return null;
     const line = e.closest && e.closest('.because-line');
     if (line) {
       if (line.dataset.error !== undefined) { const rec = h.errors[+line.dataset.error]; return { kind: 'error', key: `e${line.dataset.error}`, id: rec.id, el: line }; }
@@ -189,13 +189,13 @@ export function serveFrame(win) {
     const a = picked.style[+key.slice(1)];
     return a ? [...put(a.id, 'it was set here'), ...h.story(a.id)] : [];
   }
-  const put = (id, title) => { const r = h.why.row(id); if (!r) return []; const s = h.why.siteOf(r); return s.type === 'RES' ? h.callStep(id, title) : h.plain([{ kind: 'set', id, title, hops: [], marks: [], when: h.why.when(r), ...h.why.place(s, s.node) }]); };
+  const put = (id, title) => { const r = h.why.row(id); if (!r) return []; const s = h.why.siteOf(r); if (s.file.lib) return h.plain([h.libStep(s, title)]); return s.type === 'RES' ? h.callStep(id, title) : h.plain([{ kind: 'set', id, title, hops: [], marks: [], when: h.why.when(r), ...h.why.place(s, s.node) }]); };
 
   // ---- pointer -----------------------------------------------------------------------------------------------------
 
   let waiting = null;
   function onMove(e) {
-    if (mode !== 'ask' || !h) return;
+    if (mode !== 'ask' || !h || foreign(e)) return;
     if (!hovering) { hovering = true; if (h.clock.playing) { held = true; h.clock.pause(); up({ ev: 'held', on: true }); } }
     const x = e.clientX, y = e.clientY;
     if (waiting) { waiting = { x, y }; return; }
@@ -219,7 +219,7 @@ export function serveFrame(win) {
     up({ ev: 'leave', playing: h.clock.playing });
   }
   function onPick(e) {
-    if (mode !== 'ask' || !h) return;
+    if (mode !== 'ask' || !h || !e.isTrusted || foreign(e)) return; // a program may click on its own buttons
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.type !== 'pointerdown') return;
     if (h.clock.playing) h.clock.pause();
@@ -237,7 +237,7 @@ export function serveFrame(win) {
   doc.documentElement.addEventListener('pointerleave', onLeave, true);
   win.addEventListener('blur', () => { if (hovering) onLeave(); });
   for (const t of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'touchstart', 'touchend']) win.addEventListener(t, onPick, { capture: true, passive: false });
-  for (const t of ['mousemove', 'mouseover', 'mouseenter', 'mouseout']) win.addEventListener(t, e => { if (mode === 'ask' && h) e.stopImmediatePropagation(); }, true);
+  for (const t of ['mousemove', 'mouseover', 'mouseenter', 'mouseout']) win.addEventListener(t, e => { if (mode === 'ask' && h && e.isTrusted && !foreign(e)) e.stopImmediatePropagation(); }, true);
   win.addEventListener('keydown', e => { if (e.key === 'Escape') up({ ev: 'escape' }); }, true);
 
   // ---- going back in time ------------------------------------------------------------------------------------------
@@ -279,9 +279,11 @@ export function serveFrame(win) {
 
   // ---- calls from outside ------------------------------------------------------------------------------------------
 
+  let base = doc.baseURI;
   const api = {
-    async start({ code, kind = 'js', name = 'program.js', size = [640, 420], frames = 0 }) {
-      h = boot(win, { onPrint: print, onError: rec => { if (rec.syntax) return; printError(rec); up({ ev: 'crash', message: rec.message, index: h.errors.indexOf(rec) }); }, onTick: () => { ticked = true; } });
+    async start({ code, kind = 'js', name = 'program.js', size = [640, 420], frames = 0, base: b }) {
+      if (b) base = b;
+      h = boot(win, { onPrint: print, onError: rec => { if (rec.syntax) return; printError(rec); up({ ev: 'crash', message: rec.message, index: h.errors.indexOf(rec) }); } });
       let ok = true, bad = null;
       const report = r => { ok = false; bad = { message: r.message, line: r.line, pos: r.pos }; };
       if (kind === 'html') await page(code, name, report);
@@ -291,7 +293,8 @@ export function serveFrame(win) {
       }
       if (frames) h.clock.skip(frames);
       new win.ResizeObserver(() => up({ ev: 'size', h: Math.ceil(doc.body.getBoundingClientRect().height) })).observe(doc.body);
-      return { ok, bad, busy: h.clock.busy, canvas: !!doc.querySelector('canvas:not([data-because])'), prints: h.prints.length };
+      const own = h.files.filter(f => !f.lib);
+      return { ok, bad, main: own.length ? own[own.length - 1].id : 0, busy: h.clock.busy, canvas: !!doc.querySelector('canvas:not([data-because])'), prints: h.prints.length };
     },
     play() { if (moment) { seek(null); } picked = null; held = false; wipe(); h.clock.play(); },
     pause() { h.clock.pause(); held = false; },
@@ -319,8 +322,6 @@ export function serveFrame(win) {
     coverage: (file) => h.coverage(file),
     stats: () => ({ rows: h.rt.trace.n, frames: h.clock.frames }),
   };
-  let ticked = false;
-  void ticked;
 
   function exec(code, o, report) {
     let js;
@@ -341,7 +342,7 @@ export function serveFrame(win) {
     let from = 0;
     for (const s of scripts) {
       if (s.type && !/javascript|module|^$/.test(s.type)) continue;
-      if (s.src) { try { const t = await (await win.fetch(s.src)).text(); exec(t, { name: s.src }, report); } catch { await new Promise(r => { const e = doc.createElement('script'); e.src = s.src; e.onload = e.onerror = r; doc.head.append(e); }); } continue; }
+      if (s.src) { try { const t = await (await win.fetch(new URL(s.src, base).href)).text(); exec(t, { name: s.src, lib: true }, report); } catch { await new Promise(r => { const e = doc.createElement('script'); e.src = s.src; e.onload = e.onerror = r; doc.head.append(e); }); } continue; }
       const i = html.indexOf(s.text, from);
       from = i + s.text.length;
       // keep every character where it is in the page, so that lines and positions fit what the reader sees
@@ -352,6 +353,17 @@ export function serveFrame(win) {
     win.dispatchEvent(new win.Event('load'));
   }
 
+  return {
+    api,
+    /** In a page that runs by itself: only watch. `isForeign` says which events are not the program's business. */
+    watch(o, isForeign) { h = boot(win, o); foreign = isForeign; mode = 'use'; return h; },
+  };
+}
+
+/** The playground's side: calls arrive as messages, and answers go back the same way. */
+export function serveFrame(win) {
+  const up = m => win.parent.postMessage(m, '*');
+  const { api } = lens(win, up);
   win.addEventListener('message', async e => {
     const m = e.data;
     if (e.source !== win.parent || !m || m.call === undefined) return;

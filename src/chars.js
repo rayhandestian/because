@@ -24,7 +24,10 @@ export function charOrigin(rt, w, id, at, shallow = false) {
         }
       }
     } else if (s.type === 'BIN' && /^\+=?$/.test(n.operator)) {
-      const left = textOf(valueOf(r.a)).length;
+      const a = valueOf(r.a), b = valueOf(r.b);
+      // a number stuck to a text that looks like a number is a story of its own
+      if (shallow && typeof a !== typeof b && [a, b].every(x => typeof x === 'number' || (typeof x === 'string' && x.trim() !== '' && Number.isFinite(+x)))) return { id, at, row: r.id };
+      const left = textOf(a).length;
       next = at < left ? [r.a, at] : [r.b, at - left];
     } else if (s.type === 'RES' && n.callee) { if (!(shallow && CUTS.has(n.callee.property && n.callee.property.name))) next = builtin(rt, w, r, n, at); } else if (shallow) next = null;
     else if (s.type === 'GET' && r.b) next = piece(w, valueOf, r, at);

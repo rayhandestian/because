@@ -143,6 +143,8 @@ export function createWhy(rt) {
     if (v === Infinity || v === -Infinity) return by(l => Math.abs(l.v) === Infinity) || (n.operator && n.operator[0] === '/' && by(l => l.role === 'right')) || open[0];
     if (typeof v === 'string' && oddness(v)) { const o = open.slice().sort((a, b) => oddness(b.v) - oddness(a.v))[0]; if (oddness(o.v) || isObj(o.v)) return o; }
     if (v === undefined || v === null) return by(l => l.v === undefined || l.v === null) || open.find(l => l.role === 'object') || open[0];
+    // a number stuck to a text: the text is the surprise
+    if (typeof v === 'string' && /^\+=?$/.test(n.operator || '') && open.some(l => typeof l.v === 'number')) { const t = by(l => typeof l.v === 'string' && l.v.trim() !== '' && Number.isFinite(+l.v)); if (t) return t; }
     const strange = open.filter(l => oddness(l.v) > 2);
     if (strange.length) return strange.reduce((a, b) => (oddness(b.v) > oddness(a.v) ? b : a));
     // something that is simply written in the program explains little, unless a function chose to return it
@@ -259,9 +261,15 @@ export function createWhy(rt) {
 
   /** A list of steps from the value back to its cause. */
   function story(id, opts) {
-    const steps = tellStory(id, opts);
+    let steps = tellStory(id, rt.libs ? { ...opts, max: 60 } : opts);
+    if (rt.libs) steps = ownSteps(steps).slice(0, (opts && opts.max) || 12);
     for (let i = 1; i < steps.length; i++) if (steps[i - 1].kind === 'missing' && (steps[i].kind === 'object' || steps[i].kind === 'literal')) steps[i].title = 'it was made here';
     return steps;
+  }
+  // What happens inside a library is its own business: keep the steps in the program's own files.
+  function ownSteps(steps) {
+    const mine = steps.filter(s => !s.file || !s.file.lib);
+    return mine.length ? mine : steps.slice(0, 1);
   }
   function tellStory(id, opts = {}) {
     const { max = 12, follow = [], at } = opts;
@@ -366,7 +374,7 @@ export function createWhy(rt) {
   function choiceOf(t, from, told) {
     for (const h of t.row ? [...t.hops, t.row] : t.hops) {
       const s = siteOf(h);
-      if (told.has(h.site)) continue;
+      if (told.has(h.site) || s.file.lib) continue;
       if (s.type === 'FNEND' && !h.fixed) {
         const body = s.node.body.body, end = body && body[body.length - 1];
         if (end && end.type === 'ExpressionStatement') continue; // a forgotten `return` is the likelier story
@@ -388,7 +396,7 @@ export function createWhy(rt) {
       // `colors[level]`: a value that was simply lying in a table was picked by its position
       if (s.type === 'GET' && s.node.computed && h.c > 0 && t.row && (t.row.fixed || /^(ARR|OBJ)$/.test(siteOf(t.row).type)) && isObj(valueOf(h.b))) {
         const k = trail(h.c).row;
-        const counter = k && siteOf(k).type === 'UPDATE' && siteOf(k).node.parent.type === 'ForStatement';
+        const counter = k && ((siteOf(k).type === 'UPDATE' && siteOf(k).node.parent.type === 'ForStatement') || siteOf(k).type === 'ITEM');
         if (k && !k.fixed && !counter) {
           told.add(h.site);
           const key = valueOf(h.c), n = s.node;
@@ -478,6 +486,7 @@ export function createWhy(rt) {
       bind = p.id.binding; lo = t.row.id; kind = 'list';
     } else return null;
     const s = ts, f = s.file;
+    if (f.lib) return null;
     if (kind === 'list') nodes = bind.fillNodes || (bind.fillNodes = filling(f, bind)); else nodes = bind && bind.writeNodes;
     if (!nodes || !nodes.length) return null;
     const end = from && from.id > lo ? from.id : trace.n;
@@ -628,6 +637,7 @@ export function createWhy(rt) {
       }
       case 'NEW': case 'NEWRES': {
         const ls = leaves(r);
+        if (r.v instanceof Date && isNaN(r.v) && typeof (ls[0] || {}).v === 'string') st.note = `JavaScript cannot read ${show(ls[0].v)} as a date. It expects year-month-day, as in '2026-12-25'.`;
         for (const l of ls) mark(l.ast, l.id, l.v, { literal: l.literal, role: l.role });
         const own = rt.fnInfo.has(r.v && r.v.constructor);
         const x = suspect(ls, r.v, r);
@@ -690,7 +700,7 @@ export function createWhy(rt) {
     const out = [];
     for (const h of hops) {
       let s = siteOf(h), n = s.node;
-      if (s.type === 'JOIN' || s.type === 'ITEM' || s.type === 'CATCH' || s.type === 'GET' || s.type === 'RETURN') continue;
+      if (s.file.lib || s.type === 'JOIN' || s.type === 'ITEM' || s.type === 'CATCH' || s.type === 'GET' || s.type === 'RETURN') continue;
       if (s.type === 'PARAM') { // the call that passed it
         const c = row(h.k), cs = c && siteOf(c);
         if (!cs || !/^(CALL|NEW)$/.test(cs.type)) continue;
@@ -809,6 +819,8 @@ export function createWhy(rt) {
     let next = null;
     if (nums.length === pieces.length) next = nums.reduce((a, b) => (Math.abs(b.v) > Math.abs(a.v) ? b : a));
     st.next = next ? { id: next.id, v: next.v, ast: run.side === 'a' ? n.right : n.left } : st.next;
+    // numbers stuck to a text: the text is the surprise
+    if (typeof r.v === 'string' && next && typeof valueOf(run.base) === 'string') st.next = { id: run.base, v: valueOf(run.base), ast: null };
     const b = row(run.base);
     const op = (n.operator || '+').replace('=', '');
     const list = pieces.length <= 6 ? pieces.map(p => show(p.v, 16)).join(` ${op} `) : `${pieces.slice(0, 3).map(p => show(p.v, 16)).join(` ${op} `)} ${op} … ${op} ${show(pieces[pieces.length - 1].v, 16)}`;
@@ -1185,7 +1197,7 @@ export function createWhy(rt) {
     return marks;
   }
 
-  return { valuesAt, whyNot, conditionSteps, statementsOn, ran, walkAst, make, place, row, inputs, trail, leaves, story, errorStory, slice, influence, frames, when, statement, lineOf, brief, fnOf, fnName, siteOf, suspect, oddness, closest, quote };
+  return { ownSteps, valuesAt, whyNot, conditionSteps, statementsOn, ran, walkAst, make, place, row, inputs, trail, leaves, story, errorStory, slice, influence, frames, when, statement, lineOf, brief, fnOf, fnName, siteOf, suspect, oddness, closest, quote };
 }
 
 export function distance(a, b) {

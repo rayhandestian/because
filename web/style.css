@@ -85,6 +85,8 @@ header p { margin: 0; font-size: 18px; max-width: 58ch; color: var(--chalk); }
 .stepx h3 { margin: 0; font-size: 17px; line-height: 1.45; font-weight: 500; overflow-wrap: anywhere; }
 .stepx h3 code, .note code, #more p code { font: 0.94em var(--mono); color: var(--chalk); background: var(--well); border-radius: 3px; padding: 1px 4px; }
 .where { margin: 1px 0 0; font-size: 14.5px; color: var(--dust); }
+.way { margin: 4px 0 0; font-size: 14.5px; color: var(--dust); overflow-wrap: anywhere; }
+.way code { font: 13px var(--mono); }
 .note { margin: 6px 0 0; padding: 6px 10px; font-size: 15.5px; background: rgb(165 220 255 / .12); border-radius: 4px; max-width: 60ch; }
 .ex { margin: 6px 0 0; background: var(--well); border-radius: 4px; padding: 8px 10px 8px 12px; font: 14px/1.5 var(--mono); font-variant-ligatures: none; overflow: hidden; }
 .ex .src { white-space: pre; color: var(--dust); }

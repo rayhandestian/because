@@ -11,7 +11,7 @@ import { installCanvas } from './canvas.js';
 import { installDom } from './dom.js';
 import { installClock } from './clock.js';
 
-export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () => {}, clock: wantClock = true, maxChunks = 130, budgetMs = 4000 } = {}) {
+export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () => {}, clock: wantClock = true, maxChunks = 130, budgetMs = 4000, keepRaw = false } = {}) {
   const files = [];
   const host = { resolve: (file, spec) => { try { const u = new URL(spec, file.url || win.document.baseURI).href; const f = files.find(x => x.url === u); return f ? f.id : null; } catch { return null; } } };
   const rt = createRuntime({ host, maxChunks });
@@ -41,6 +41,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
     rt.models.set(f, (s, _f, o, io, args, ids) => {
       rt.B.t = rt.nodeX(s + 1, 0, 0, rt.cat(io, ids), undefined);
       const p = { row: rt.B.t, level: m, parts: parts(args, ids) };
+      if (keepRaw) p.raw = args;
       prints.push(p);
       if (prints.length > 3000) prints.splice(0, 1000);
       onPrint(p);
@@ -75,8 +76,9 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
 
   // ---- running -----------------------------------------------------------------------------------------------------
 
-  function rewrite(src, { name = 'program.js', type = 'script', shown, url } = {}) {
-    const file = { id: files.length, name, url };
+  function rewrite(src, { name = 'program.js', type = 'script', shown, url, lib = false } = {}) {
+    const file = { id: files.length, name, url, lib };
+    if (lib) rt.libs = true;
     const code = instrument(src, { sites: rt.sites, file, sourceType: type });
     file.shown = shown || src;
     files.push(file);
@@ -114,11 +116,14 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
   const errorStory = id => plain(why.errorStory(id));
   const at = id => plain([why.make(why.trail(id), null)].filter(Boolean));
 
+  const libStep = (s, title) => ({ kind: 'library', title: title.replace(/^it was (put on the page|set|painted|printed|written) here$/, (_, w) => `\`${s.file.name.split('/').pop()}\` ${w === 'set' ? 'set it' : w.replace(/^put on/, 'put it on').replace(/^(painted|printed|written)$/, '$1 it').replace('written it', 'wrote it')}`), hops: [], marks: [], when: null });
   // The call that printed or painted something, as a first step.
   function callStep(id, title) {
     const r = why.row(id);
     if (!r) return null;
-    const s = why.siteOf(r), n = s.node, call = r.b > 0 ? why.row(r.b) : r;
+    const s = why.siteOf(r);
+    if (s.file.lib) return libStep(s, title);
+    const n = s.node, call = r.b > 0 ? why.row(r.b) : r;
     const st = { kind: 'call', title, hops: [], marks: [], id, when: why.when(call), ...why.place(s, n) };
     for (const i of why.inputs(r)) {
       if (i.role !== 'arg' || !i.id) continue;
@@ -137,7 +142,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
       else if (f.kind === 'each' || f.kind === 'loop') { const n = f.node; out.push({ kind: 'loop', id: f.id, title: `this was round ${f.round} of a loop`, hops: [], marks: [], when: null, ...why.place({ file: f.file }, f.test || n.right || n) }); } else if (f.kind === 'event') out.push(eventStep(f));
       if (out.length >= max) break;
     }
-    return plain(out);
+    return plain(why.ownSteps(out));
   }
   function eventStep(f) {
     const by = f.by ? why.row(f.by) : null;
@@ -152,12 +157,12 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
   // ---- light: which words of the code are behind something? --------------------------------------------------------
 
   // A quick look at the history of some rows: [{ file, start, end, w }], w from 1 (here) down to 0 (long ago).
-  function light(ids, max = 900) {
+  function light(ids, max = rt.libs ? 6000 : 900) {
     const spans = new Map();
     const seen = new Set();
     let ring = ids.filter(Boolean).map(i => (typeof i === 'object' ? i : { id: i, w: 1 }));
     let n = 0;
-    for (let depth = 0; ring.length && n < max && depth < 60; depth++) {
+    for (let depth = 0; ring.length && n < max && depth < (rt.libs ? 400 : 60); depth++) {
       const next = [];
       for (const { id, w } of ring) {
         if (seen.has(id) || n >= max) continue;
@@ -165,7 +170,8 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
         const r = why.row(id);
         if (!r) continue;
         const s = why.siteOf(r);
-        for (const a of words(s, r)) {
+        if (!s.file) continue;
+        if (!s.file.lib) for (const a of words(s, r)) {
           const key = `${s.file.id}:${a.start}:${a.end}`;
           const old = spans.get(key);
           if (!old || old.w < w) spans.set(key, { file: s.file.id, start: a.start, end: a.end, w });
@@ -177,7 +183,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
         if (t !== 'SET') for (const x of r.x) if (x) to.push(x);
         if (t === 'GET' && r.c && !r.x.length) to.push(r.c);
         const pass = t === 'DECL' || t === 'DEF' || t === 'SET' || t === 'JOIN' || t === 'RETURN' || t === 'GET' || t === 'TAKE' || t === 'ITEM' || t === 'PROP' || t === 'RES';
-        for (const x of to) next.push({ id: x, w: w * (pass ? 0.95 : 0.8) });
+        for (const x of to) next.push({ id: x, w: s.file.lib ? w * 0.999 : w * (pass ? 0.95 : 0.8) });
       }
       ring = next.sort((a, b) => b.w - a.w);
     }
@@ -387,7 +393,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
 
   return {
     rt, why, canvas, dom, clock, prints, errors, files, run, rewrite, story, errorStory, at, plain, reasons, callStep: (id, t) => plain([callStep(id, t)].filter(Boolean)),
-    light, layersAt, aboutLayer, answer, lightLayer, reach, coverage, nodeAt, guard,
+    light, libStep, layersAt, aboutLayer, answer, lightLayer, reach, coverage, nodeAt, guard,
     whyNot: (fileId, line) => { const s = why.whyNot(files[fileId], line); return s ? plain(s) : s; },
     charAt: (id, k) => charOrigin(rt, w, id, k),
     failed,
