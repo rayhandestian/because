@@ -96,6 +96,19 @@ export class Trace {
     return c.S[id & MASK];
   }
 
+  // The last `n` rows (newest first) that satisfy f(site, chunk, j)
+  last(f, n = 1) {
+    const out = [];
+    for (let i = this.chunks.length - 1; i >= 0; i--) {
+      const c = this.chunks[i];
+      if (!c) continue;
+      const base = i << BITS;
+      for (let j = Math.min(SIZE, this.n - base) - 1; j >= (i ? 0 : 1); j--) if (f(c.S[j], c, j)) { out.push(base + j); if (out.length >= n) return out; }
+    }
+    if (out.length < n) for (const [id, r] of [...this.saved].reverse()) if (f(r.site, null, 0)) { out.push(id); if (out.length >= n) break; }
+    return out;
+  }
+
   // Visit rows in order: f(id, site, k, a, b, c, chunk). Saved rows of dropped chunks come first.
   scan(f, from = 1) {
     for (const [id, r] of this.saved) if (id >= from) f(id, r.site, r.k, r.a, r.b, r.c, null);

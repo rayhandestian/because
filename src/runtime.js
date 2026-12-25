@@ -61,6 +61,7 @@ export function createRuntime(options = {}) {
   const reg = new SafeMap(); // site of a function -> the row where it was handed to a built-in
   const modules = new SafeMap(); // file id -> exports
   const cellStack = [];
+  const entered = []; // how often each function has been started
   const proxies = new SafeWeakSet();
   const held = []; // arguments waiting while a parameter's default value is worked out
   const dflt = [], dfltV = [];
@@ -115,13 +116,27 @@ export function createRuntime(options = {}) {
   }
   const valueOf = id => (id > 0 ? trace.value(id) : staticValue(id));
 
-  function fault(s, id, what) { B.fault = { s, id, what, k: B.k }; B.nat = 0; }
+  // Every error gets a row the moment it appears, so that its story can be told later.
+  const errRows = new SafeWeakMap(); // error -> row
+  const faults = new SafeMap(); // row -> what went wrong there
+  function blame(e, s, what, id, ids) {
+    if (typeof e !== 'object' || e === null || errRows.has(e)) return e;
+    const r = nodeX(what === 'native' ? s + 1 : s, 0, what === 'native' ? 0 : id, ids || [0], e);
+    faults.set(r, { s, what, id: what === 'native' ? 0 : id });
+    if (faults.size > 20000) faults.delete(faults.keys().next().value);
+    errRows.set(e, r);
+    if (host.onError) host.onError(e, r);
+    return e;
+  }
+  // Do what cannot be done to null or undefined, and keep the error it causes.
+  function fault(s, id, what, o, k, v) {
+    try { if (what === 'get') void o[k]; else o[k] = v; } catch (e) { throw blame(e, s, what, id); }
+  }
   function notCallable(s, id, what = 'is not a function') {
-    fault(s, id, 'call');
     const n = sites[s].node;
     const c = n.callee || n;
     const text = calleeText(c, sites[s].file.src);
-    return new TypeError(`${text} ${what}`);
+    return blame(new TypeError(`${text} ${what}`), s, 'call', id);
   }
 
   const info = (s) => {
@@ -172,13 +187,11 @@ export function createRuntime(options = {}) {
   // f is a built-in, or code we have not rewritten
   function native(s, f, th, ti, args, ids, fi = 0) {
     const k0 = B.k, d = B.deep;
-    B.nat = s; B.natIds = ids; B.natThis = ti;
     B.pend = null;
     let r;
     note(s, args, ids);
     B.deep = d + 1;
-    try { r = apply(f, th, args); } finally { B.k = k0; B.deep = d; }
-    B.nat = 0;
+    try { r = apply(f, th, args); } catch (e) { B.k = k0; throw blame(e, s, 'native', 0, cat(ti, ids)); } finally { B.k = k0; B.deep = d; }
     const id = B.t = nodeX(s + 1, 0, fi > 0 ? -1 : 0, cat(ti, ids), r);
     if (!pure.has(f)) touch(id, th, args);
     return r;
@@ -243,15 +256,15 @@ export function createRuntime(options = {}) {
       B.k = c;
       if (ctorOwner(C0)) { B.pend = ids; B.pt = c; }
       B.lastNew = c;
-    } else { B.nat = s; B.natIds = ids; B.natThis = 0; note(s, args, ids); B.pend = null; }
+    } else { note(s, args, ids); B.pend = null; }
     B.deep = d + 1;
     try {
       r = m && m.make ? m.make(s, C0, args, ids) : construct(C0, args);
     } catch (e) {
       if (e instanceof TypeError && / is not a constructor$/.test(e.message) && !fnInfo.has(C0) && !C0.prototype) throw notCallable(s, ci, 'is not a constructor');
-      throw e;
+      B.k = k0;
+      throw inf ? e : blame(e, s, 'native', 0, cat(0, ids));
     } finally { B.k = k0; B.pend = null; B.deep = d; }
-    B.nat = 0;
     B.t = node(s + 1, 0, c, 0, r);
     const sh = shadows.get(r);
     if (sh) sh.origin = B.t;
@@ -284,7 +297,7 @@ export function createRuntime(options = {}) {
   }
   function getStatic(s, o, io, k) {
     const c0 = calls, k0 = B.k;
-    if (o === null || o === undefined) fault(s, io, 'get');
+    if (o === null || o === undefined) fault(s, io, 'get', o, k);
     B.pend = null;
     const v = o[k];
     let a = 0;
@@ -294,7 +307,7 @@ export function createRuntime(options = {}) {
   }
   function getComputed(s, o, io, k, ik) {
     const c0 = calls, k0 = B.k;
-    if (o === null || o === undefined) fault(s, io, 'get');
+    if (o === null || o === undefined) fault(s, io, 'get', o, k);
     else if (typeof k === 'object' && k !== null) k = toKey(k);
     B.pend = null;
     const v = o[k];
@@ -317,7 +330,7 @@ export function createRuntime(options = {}) {
 
   function put(strict, s, o, io, k, ik, v, iv) {
     const c0 = calls, k0 = B.k;
-    if (o === null || o === undefined) fault(s, io, 'set');
+    if (o === null || o === undefined) fault(s, io, 'set', o, k, v);
     else if (typeof k === 'object' && k !== null) k = toKey(k);
     B.pend = null;
     if (strict) o[k] = v; else loose(o, k, v);
@@ -334,7 +347,7 @@ export function createRuntime(options = {}) {
 
   const B = {
     t: 0, k: 0, pend: null, pt: 0, ti: 0, deep: 0, o: undefined, oid: 0, badGet: 0, yid: 0, cv: undefined, sent: 0,
-    nat: 0, natIds: null, natThis: 0, fault: null, thrown: null, lastNew: 0,
+    thrown: null, lastNew: 0,
     H: { because: 'argument not passed' },
     stopAt: 0,
 
@@ -442,7 +455,7 @@ export function createRuntime(options = {}) {
     g: getComputed,
     gn(s, k) { // the function of a method call; the object is in B.o
       const o = B.o;
-      if (o === null || o === undefined) { fault(s, B.oid, 'get'); }
+      if (o === null || o === undefined) fault(s, B.oid, 'get', o, k);
       const c0 = calls, k0 = B.k;
       B.pend = null;
       const f = o[k];
@@ -452,7 +465,7 @@ export function createRuntime(options = {}) {
     },
     gf(s, k, ik) {
       const o = B.o;
-      if (o === null || o === undefined) { fault(s, B.oid, 'get'); }
+      if (o === null || o === undefined) fault(s, B.oid, 'get', o, k);
       const c0 = calls, k0 = B.k;
       B.pend = null;
       const f = o[k];
@@ -631,6 +644,7 @@ export function createRuntime(options = {}) {
     // inside functions
     en(s) {
       calls++;
+      entered[s] = (entered[s] || 0) + 1;
       const p = B.pend;
       if (p !== null) { B.pend = null; B.ti = B.pt; return p; }
       if (B.deep === 0) B.k = 0;
@@ -650,6 +664,7 @@ export function createRuntime(options = {}) {
       if (B.pend === null && held.length && held[held.length - 1].s === s) {
         const h = held.pop();
         calls++;
+        entered[s] = (entered[s] || 0) + 1;
         B.ti = h.ti;
         return h.ids;
       }
@@ -658,6 +673,7 @@ export function createRuntime(options = {}) {
     },
     eg(s) {
       calls++;
+      entered[s] = (entered[s] || 0) + 1;
       B.pend = null;
       const g = genPend.get(s);
       if (g) { B.ti = g.ti; B.k = g.k; return g.ids; }
@@ -685,7 +701,11 @@ export function createRuntime(options = {}) {
       return v;
     },
     ae(cell, i) { cell.id = B.t = i; },
-    tw(s, v, i) { B.thrown = { v, id: node(s, i, 0, 0, v) }; B.fault = null; B.nat = 0; return v; },
+    tw(s, v, i) {
+      const id = node(s, i, 0, 0, v);
+      if (isObj(v)) { if (!errRows.has(v)) { errRows.set(v, id); if (host.onError) host.onError(v, id); } } else B.thrown = { v, id };
+      return v;
+    },
     ct(s, e, k) {
       B.pend = null;
       const id = why(e);
@@ -756,14 +776,9 @@ export function createRuntime(options = {}) {
 
   // The row that explains a caught or uncaught error.
   function why(e) {
-    let id = 0;
-    if (B.thrown && same(B.thrown.v, e)) id = B.thrown.id;
-    else if (B.fault) { const f = B.fault; const k = B.k; B.k = f.k; id = nodeX(f.s, 0, f.id, [0], e); B.k = k; id = faultRow(id, f, e); } else if (B.nat) { id = nodeX(B.nat + 1, 0, 0, cat(B.natThis, B.natIds || []), e); faults.set(id, { s: B.nat, what: 'native', id: 0 }); }
-    B.fault = null; B.nat = 0;
-    return id;
+    if (isObj(e)) return errRows.get(e) || 0;
+    return B.thrown && same(B.thrown.v, e) ? B.thrown.id : 0;
   }
-  const faults = new SafeMap();
-  function faultRow(id, f) { faults.set(id, f); return id; }
 
   const STOP = new Error('This program was stopped because it had been busy for too long.');
   function tick() { if (B.stopAt && Date.now() > B.stopAt) throw STOP; }
@@ -774,7 +789,7 @@ export function createRuntime(options = {}) {
   if (!host.stored) host.stored = () => {};
 
   const rt = {
-    B, sites, proxies, copyIds, cat, trace, shadows, fnInfo, cells, genObjs, iterators, models, pure, host, globals, reg, faults, STOP, modules,
+    B, sites, proxies, copyIds, cat, trace, shadows, fnInfo, cells, genObjs, iterators, models, pure, host, globals, reg, faults, errRows, blame, entered, STOP, modules,
     node, nodeX, shadowOf, valueOf, staticValue, lookup, native, invoke, callAny, callback, touch, why, info, same, isObj, make, stored,
     startJob() { B.k = 0; B.deep = 0; B.pend = null; },
   };

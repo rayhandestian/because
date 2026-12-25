@@ -1,0 +1,10 @@
+{
+  "name": "because",
+  "version": "1.0.0",
+  "description": "Point at anything a JavaScript program made and ask why.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "because": "bin/because.mjs" },
+  "exports": { ".": "./src/index.js", "./register": "./register.mjs" },
+  "engines": { "node": ">=22.15" }
+}

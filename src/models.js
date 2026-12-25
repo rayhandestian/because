@@ -17,8 +17,8 @@ export function installModels(rt) {
   const res = (s, ti, ids, v, a = 0) => { B.t = nodeX(s + 1, a, 0, cat(ti, ids), v); return v; };
   const run = (s, f, o, args, ti, ids) => {
     const k0 = B.k, d = B.deep;
-    B.nat = s; B.natIds = ids; B.natThis = ti; B.pend = null; B.deep = d + 1;
-    try { const r = apply(f, o, args); B.nat = 0; return r; } finally { B.k = k0; B.deep = d; }
+    B.pend = null; B.deep = d + 1;
+    try { return apply(f, o, args); } catch (e) { B.k = k0; throw rt.blame(e, s, 'native', 0, cat(ti, ids)); } finally { B.k = k0; B.deep = d; }
   };
 
   // ids of an array, as long as the array itself
