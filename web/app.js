@@ -51,7 +51,7 @@ async function start() {
   f.setAttribute('sandbox', 'allow-scripts');
   f.title = 'What the program made';
   const here = new URL('.', location.href).href;
-  f.srcdoc = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Rec Code';src:url(${here}fonts/recursive-code.woff2) format('woff2');font-weight:300 800}${program.kind === 'html' ? FRAME_STYLE.replace('html{background:#fdfcf8}', '') : FRAME_STYLE}</style><body><script>${lib}</script><script>Because.serveFrame(window)</script>`;
+  f.srcdoc = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Rec Code';src:url(${here}fonts/recursive-code.woff2) format('woff2');font-weight:300 800}${program.kind === 'html' ? FRAME_STYLE.replace('html{background:#fdfcf8}', '') : FRAME_STYLE}</style><body><script>${lib}</script><script>document.querySelectorAll('script').forEach(s => s.remove()); Because.serveFrame(window)</script>`;
   const size = program.size || [640, 420];
   f.style.aspectRatio = program.kind === 'text' ? 'auto' : `${size[0]} / ${size[1]}`;
   if (program.kind === 'text') f.style.height = '420px';
