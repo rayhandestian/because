@@ -1,0 +1,23 @@
+RangeError: not enough money
+    at withdraw (file:///home/claude/because/test/stories/own-error.js:3)
+    at file:///home/claude/because/test/stories/own-error.js:8
+
+  Because:
+
+  This error was thrown on purpose, because `amount > account.balance` was true
+  own-error.js:3, in withdraw()
+    3 │ if (amount > account.balance) throw new RangeError('not enough money');
+      │     ──────   ───────────────
+      │     80       70
+
+  `account.balance` became 70: 100 - 30
+  own-error.js:4, in withdraw()
+    4 │ account.balance -= amount;
+      │ ───────────────    ──────
+      │ 100                30
+
+  100 is written here
+  own-error.js:6
+    6 │ const account = { balance: 100 };
+      │                            ───
+      │                            100

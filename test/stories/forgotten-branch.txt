@@ -1,0 +1,21 @@
+Ada has undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  forgotten-branch.js:6
+    6 │ console.log('Ada has', grade(40));
+      │                        ─────────
+      │                        undefined
+
+  `grade()` ended without returning anything, because `points > 70` was false
+  forgotten-branch.js:4, in grade()
+    4 │ if (points > 70) return 'B';
+      │     ──────
+      │     40
+
+  40 is written here
+  forgotten-branch.js:6
+    6 │ console.log('Ada has', grade(40));
+      │                              ──
+      │                              40

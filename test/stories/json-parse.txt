@@ -1,0 +1,18 @@
+SyntaxError: Expected double-quoted property name in JSON at position 18 (line 1 column 19)
+    at JSON.parse (<anonymous>)
+    at file:///home/claude/because/test/stories/json-parse.js:3
+
+  Because:
+
+  `JSON.parse` threw the error
+  json-parse.js:3
+    3 │ JSON.parse(reply);
+      │            ─────
+      │            '{"items": [1, 2], }'
+    →  It stopped at '}', after '{"items": [1, 2], '.
+
+  `reply` is '{"items": [1, 2], }', written here
+  json-parse.js:2
+    2 │ const reply = '{"items": [1, 2], }';
+      │               ─────────────────────
+      │               '{"items": [1, 2], }'

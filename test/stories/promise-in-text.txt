@@ -1,0 +1,15 @@
+Hello [object Promise]
+
+Why did it print 'Promise'?
+
+  It was printed here
+  promise-in-text.js:4
+    4 │ console.log(`Hello ${who}`);
+      │             ──────────────
+      │             'Hello [object Promise]'
+
+  `user()` gave a promise, because `user` is an async function
+  promise-in-text.js:3
+    3 │ const who = user();
+      │             ──────
+    →  To get at what it promises, use `await`.

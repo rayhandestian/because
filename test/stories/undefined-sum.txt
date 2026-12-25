@@ -1,0 +1,24 @@
+Total: NaN
+
+Why did it print 'NaN'?
+
+  It was printed here
+  undefined-sum.js:8
+    8 │ console.log(`Total: ${b.total()}`);
+      │             ─────────────────────
+      │             'Total: NaN'
+
+  `sum + i.price * i.count` came to NaN: 6 + 5 * undefined
+  undefined-sum.js:5
+    5 │ total() { return this.items.reduce((sum, i) => sum + i.price * i.count, 0); }
+      │                                                ───   ───────   ───────
+      │                                                6     5         undefined
+
+  This object has no `count`. It has `price`.
+  undefined-sum.js:5
+
+  It was made here
+  undefined-sum.js:7
+    7 │ const b = new Basket().add({ price: 3, count: 2 }).add({ price: 5 });
+      │                                                        ────────────
+    by way of undefined-sum.js:4 `this.items.push(item)`

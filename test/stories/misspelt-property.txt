@@ -1,0 +1,21 @@
+TypeError: Cannot destructure property 'width' of 'undefined' as it is undefined.
+    at area (file:///home/claude/because/test/stories/misspelt-property.js:3)
+    at file:///home/claude/because/test/stories/misspelt-property.js:4
+
+  Because:
+
+  What was handed over here was undefined, so `width`, `height` cannot be taken out of it
+  misspelt-property.js:3, in area()
+    3 │ const area = ({ width, height }) => width * height;
+      │               ─────────────────
+
+  This object has no `smal`. It has `small`. Did you mean `small`?
+  misspelt-property.js:4
+    4 │ area(shapes.smal);
+      │      ──────
+      │      { small: {…} }
+
+  It was made here
+  misspelt-property.js:2
+    2 │ const shapes = { small: { width: 1, height: 2 } };
+      │                ──────────────────────────────────

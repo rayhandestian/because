@@ -1,0 +1,15 @@
+3,4
+
+Why did it print '3,4'?
+
+  It was printed here
+  removed-while-looping.js:6
+    6 │ console.log(list.join());
+      │             ───────────
+      │             '3,4'
+
+  3 is written in the program
+  removed-while-looping.js:2
+    2 │ const list = [1, 3, 3, 4];
+      │                  ─
+      │                  3

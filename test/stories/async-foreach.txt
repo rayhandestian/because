@@ -1,0 +1,19 @@
+0 files
+
+Why did it print '0 files'?
+
+  It was printed here
+  async-foreach.js:6, in main()
+    6 │ console.log(`${sizes.length} files`);
+      │             ───────────────────────
+      │             '0 files'
+
+  `sizes` had 0 elements
+  async-foreach.js:6, in main()
+    →  Line 5 changed that only afterwards. `forEach` does not wait for an async function; `for
+       (const … of …)` with `await` inside does.
+
+  `sizes` was made here, still empty
+  async-foreach.js:3
+    3 │ const sizes = [];
+      │               ──

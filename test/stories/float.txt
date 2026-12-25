@@ -1,0 +1,18 @@
+false
+
+Why did it print 'false'?
+
+  It was printed here
+  float.js:3
+    3 │ console.log(paid === due);
+      │             ────────────
+      │             false
+
+  `paid === due` came to false: 0.30000000000000004 === 0.3
+  float.js:3
+    →  The two differ by 5.6e-17: numbers with a decimal point are rounded a little.
+
+  `paid` became 0.30000000000000004: 0.1 + 0.2
+  float.js:2
+    2 │ const paid = 0.1 + 0.2, due = 0.3;
+      │              ─────────

@@ -1,0 +1,25 @@
+10 NaN NaN
+
+Why did it print 'NaN'?
+
+  It was printed here
+  map-parseint.js:4
+    4 │ console.log(numbers.join(' '));
+      │             ─────────────────
+      │             '10 NaN NaN'
+
+  `numbers.join(' ')` gave '10 NaN NaN'
+  map-parseint.js:4
+
+  `numbers` became [10, NaN, NaN]: texts.map(parseInt)
+  map-parseint.js:3
+    3 │ const numbers = texts.map(parseInt);
+      │                 ─────
+      │                 ['10', '20', '30']
+    →  `map` also hands over the position, and `parseInt` takes its second argument for the base to
+       count in. `Number` or `x => parseInt(x)` would do.
+
+  `texts` was made here: ['10', '20', '30']
+  map-parseint.js:2
+    2 │ const texts = ['10', '20', '30'];
+      │               ──────────────────

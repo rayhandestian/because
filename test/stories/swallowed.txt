@@ -1,0 +1,20 @@
+empty
+
+Why did it print 'empty'?
+
+  It was printed here
+  swallowed.js:4
+    4 │ console.log(load());
+      │             ──────
+      │             'empty'
+
+  `load()` returned 'empty' in a `catch`, because of an error: no such file
+  swallowed.js:3, in load()
+    3 │ function load() { try { return read(); } catch { return 'empty'; } }
+      │                                                  ───────────────
+
+  Error: no such file was made here
+  swallowed.js:2, in read()
+    2 │ const read = () => { throw new Error('no such file'); };
+      │                                      ──────────────
+      │                                      'no such file'

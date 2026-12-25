@@ -38,7 +38,7 @@ export function install(opts = {}) {
   const cwd = process.cwd();
   const name = f => { const p = path.relative(cwd, f.name); return p.startsWith('..') ? f.name : p; };
 
-  const wanted = opts.wanted || (p => (opts.deps || !p.includes(`${path.sep}node_modules${path.sep}`)) && (!p.startsWith(own + path.sep) || p.startsWith(path.join(own, 'test', 'cases')) || p.startsWith(path.join(own, 'examples')) || process.env.BECAUSE_SELF));
+  const wanted = opts.wanted || (p => (opts.deps || !p.includes(`${path.sep}node_modules${path.sep}`)) && (!['src', 'bin', 'vendor', 'register.mjs'].some(d => p.startsWith(path.join(own, d))) || process.env.BECAUSE_SELF));
 
   if (!module.registerHooks) throw new Error('because needs Node 22.15 or newer');
   const went = new Map(); // where each import led
@@ -103,7 +103,7 @@ export function install(opts = {}) {
     told.add(e);
     return `\n\n  Because:\n\n${s}\n`;
   };
-  const clean = frames => frames.filter(f => { const n = f.getFileName() || ''; return !n.startsWith(`file://${own}/src/`); });
+  const clean = frames => frames.filter(f => { const n = f.getFileName() || ''; return !n.startsWith(`file://${own}/src/`) && !n.startsWith(`file://${own}/bin/`) && !n.startsWith('node:internal/modules/'); });
   // the columns of rewritten code would only mislead
   const here = f => { const n = f.getFileName() || ''; const t = String(f); return files.has(n) || files.has('file://' + n) ? t.replace(/:(\d+):\d+(\)?)$/, ':$1$2') : t; };
   if (opts.stacks !== false) {

@@ -1,0 +1,22 @@
+105
+
+Why did it print '105'?
+
+  It was printed here
+  text-plus-number.js:4
+    4 │ console.log(total);
+      │             ─────
+      │             '105'
+
+  `total` became '105': '10' + 5
+  text-plus-number.js:3
+    3 │ const total = form.price + form.shipping;
+      │               ──────────   ─────────────
+      │               '10'         5
+    →  `+` joins texts: '10' + 5 is '105', not 15.
+
+  '10' is written here
+  text-plus-number.js:2
+    2 │ const form = { price: '10', shipping: 5 };
+      │                       ────
+      │                       '10'

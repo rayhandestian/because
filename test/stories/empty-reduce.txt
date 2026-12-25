@@ -1,0 +1,24 @@
+TypeError: Reduce of empty array with no initial value
+    at Array.reduce (<anonymous>)
+    at file:///home/claude/because/test/stories/empty-reduce.js:4
+
+  Because:
+
+  `thisYear.map(o => o.sum)` was empty, and `reduce` had nothing to begin with
+  empty-reduce.js:4
+    4 │ const total = thisYear.map(o => o.sum).reduce((a, b) => a + b);
+      │               ────────────────────────
+      │               []
+    →  A second argument says what the result is when there is nothing: `reduce(…, 0)`.
+
+  `thisYear` became []: orders.filter(a function)
+  empty-reduce.js:3
+    3 │ const thisYear = orders.filter(o => o.year === 2026);
+      │                  ──────        ────────────────────
+      │                  [{…}, {…}]    a function
+    →  None of the 2 items passed.
+
+  `orders` was made here: [{…}, {…}]
+  empty-reduce.js:2
+    2 │ const orders = [{ year: 2024, sum: 3 }, { year: 2025, sum: 4 }];
+      │                ────────────────────────────────────────────────

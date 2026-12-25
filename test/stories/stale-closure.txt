@@ -1,0 +1,14 @@
+3 3 3
+
+Why did it print '3 3 3'?
+
+  It was printed here
+  stale-closure.js:4
+    4 │ console.log(out.map(f => f()).join(' '));
+      │             ───────────────────────────
+      │             '3 3 3'
+
+  `i` was counted up 3 times to 3 (started at 0)
+  stale-closure.js:3, round 3 of the loop on line 3
+    3 │ for (var i = 0; i < 3; i++) out.push(() => i);
+      │                        ───

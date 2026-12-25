@@ -1,0 +1,22 @@
+volume 50
+
+Why did it print 'volume 50'?
+
+  It was printed here
+  zero-is-falsy.js:4
+    4 │ console.log(`volume ${volume}`);
+      │             ──────────────────
+      │             'volume 50'
+
+  This is 50, because `saved.volume` was 0
+  zero-is-falsy.js:3
+    3 │ const volume = saved.volume || 50;
+      │                ────────────
+      │                0
+    →  `||` passes over 0, '' and false as well. `??` passes over undefined and null only.
+
+  0 is written here
+  zero-is-falsy.js:2
+    2 │ const saved = { volume: 0 };
+      │                         ─
+      │                         0

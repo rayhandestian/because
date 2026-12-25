@@ -1,0 +1,17 @@
+TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
+    at file:///home/claude/because/test/stories/regexp-missed.js:3
+
+  Because:
+
+  `line.match(/date: (\d+)/)` was null
+  regexp-missed.js:3
+    3 │ const [, year] = line.match(/date: (\d+)/);
+      │                  ─────────────────────────
+      │                  null
+    →  `match` gives null when nothing in the text fits.
+
+  `line` is 'date=2026-12-25', written here
+  regexp-missed.js:2
+    2 │ const line = 'date=2026-12-25';
+      │              ─────────────────
+      │              'date=2026-12-25'

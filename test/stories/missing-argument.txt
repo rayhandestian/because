@@ -1,0 +1,15 @@
+TypeError: Cannot destructure property 'width' of 'undefined' as it is undefined.
+    at area (file:///home/claude/because/test/stories/missing-argument.js:2)
+    at file:///home/claude/because/test/stories/missing-argument.js:3
+
+  Because:
+
+  What was handed over here was undefined, so `width`, `height` cannot be taken out of it
+  missing-argument.js:2, in area()
+    2 │ function area({ width, height }) { return width * height; }
+      │               ─────────────────
+
+  Nothing was passed for `{ width, height }` here
+  missing-argument.js:3
+    3 │ area();
+      │ ──────

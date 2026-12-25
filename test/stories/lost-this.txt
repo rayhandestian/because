@@ -1,0 +1,14 @@
+TypeError: Cannot read properties of undefined (reading 'count')
+    at up (file:///home/claude/because/test/stories/lost-this.js:4)
+    at Array.forEach (<anonymous>)
+    at file:///home/claude/because/test/stories/lost-this.js:7
+
+  Because:
+
+  `this` was undefined
+  lost-this.js:4, in up()
+    4 │ up() { this.count++; }
+      │        ────
+      │        undefined
+    →  `up` was not called as `object.up()`, so it has no `this`. Handing over a method takes it
+       away from its object.

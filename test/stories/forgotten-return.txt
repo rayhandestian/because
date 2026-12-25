@@ -1,0 +1,15 @@
+undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  forgotten-return.js:4
+    4 │ console.log(list[1]);
+      │             ───────
+      │             undefined
+
+  `double()` ended without returning anything: its last line has no `return`
+  forgotten-return.js:2
+    2 │ const double = x => { x * 2; };
+      │                       ──────
+    →  An arrow function with braces needs a `return`.

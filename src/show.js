@@ -18,7 +18,9 @@ const isClass = f => { try { const d = Object.getOwnPropertyDescriptor(f, 'proto
 
 export function numberText(v) {
   const s = String(v);
-  return s.length > 12 && Number.isFinite(v) && !/e/.test(s) ? String(+v.toPrecision(8)) : s;
+  if (s.length <= 12 || !Number.isFinite(v) || Number.isInteger(v) || /e/.test(s)) return s;
+  const r = String(+v.toPrecision(8));
+  return r.length < 9 ? s : r + '…'; // 0.30000000000000004 must not pass for 0.3
 }
 export function quote(s, max = 40) {
   if (s.length > max) s = s.slice(0, max - 1) + '…';
@@ -42,12 +44,13 @@ function showObject(o, max) {
   if (o instanceof Error) return `${c}: ${o.message}`.slice(0, max * 2);
   if (o instanceof Date) return isNaN(o) ? 'an invalid date' : o.toISOString();
   if (o instanceof RegExp) return String(o);
+  if (typeof URL !== 'undefined' && o instanceof URL) return quote(o.href, max);
   if (o instanceof Map || o instanceof Set) return `${c}(${o.size})`;
   if (typeof Node !== 'undefined' && o instanceof Node && o.nodeName) return o.nodeType === 1 ? `<${o.nodeName.toLowerCase()}${o.id ? ` id="${o.id}"` : ''}>` : c; // eslint-disable-line no-undef
   if (ArrayBuffer.isView(o) && 'length' in o) return `${c}(${o.length})`;
   const keys = Object.keys(o);
   if (!keys.length && /^Canvas(Gradient|Pattern)$/.test(c)) return `a ${c.slice(6).toLowerCase()}`;
-  if (!keys.length && c && c !== 'Object') return `${/^[AEIOU]/.test(c) ? 'an' : 'a'} ${c}`;
+  if (!keys.length && c && c !== 'Object') return `${/^([AEIO]|U(?![A-Z]|ni|se))/.test(c) ? 'an' : 'a'} ${c}`;
   const parts = [];
   let len = 4;
   for (const k of keys) {

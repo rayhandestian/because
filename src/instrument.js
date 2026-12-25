@@ -235,7 +235,8 @@ class Writer {
   }
 
   // An expression that also leaves its id in B.t. `quiet` means nobody looks at the value.
-  E(node, name, quiet) {
+  E(node, name, quiet) { return NL(node.loc.start.line) + this.expr(node, name, quiet); }
+  expr(node, name, quiet) {
     const { B, T, K } = this;
     switch (node.type) {
       case 'Literal': case 'Identifier': case 'ThisExpression': case 'FunctionExpression': case 'ArrowFunctionExpression':
@@ -419,7 +420,7 @@ class Writer {
       const v = this.temp(), i = this.temp();
       const [rv, ri] = this.V(node.right);
       const d = this.pattern(l, v, i, 'assign');
-      return `(${v}=${rv},${i}=${ri},${d.zero}${d.code}=${B}.ds(${this.site('SPREAD', l)},${v},${i},${l.type === 'ArrayPattern' ? 1 : 0})${d.after},${B}.v(${v},${i}))`;
+      return `(${v}=${rv},${i}=${ri},${d.zero}${d.code}=${B}.ds(${this.site('SPREAD', l, { of: node.right })},${v},${i},${l.type === 'ArrayPattern' ? 1 : 0})${d.after},${B}.v(${v},${i}))`;
     }
     if (l.type === 'Identifier') {
       const b = l.binding, x = l.name;
@@ -485,7 +486,7 @@ class Writer {
     const { B } = this;
     return '[' + els.map(a => {
       if (!a) return '';
-      if (a.type === 'SpreadElement') { const [v, i] = this.V(a.argument); return `...${B}.sp(${t},${v},${i})`; }
+      if (a.type === 'SpreadElement') { const [v, i] = this.V(a.argument); return `...${B}.sp(${t},${v},${i},${this.site('SPREAD', a, { of: a.argument })})`; }
       const [v, i] = this.V(a);
       return `${NL(a.loc.start.line)}${B}.p(${t},${v},${i})`;
     }).join(',') + (els.length && !els[els.length - 1] ? ',' : '') + ']';
@@ -554,7 +555,9 @@ class Writer {
             cur = [o, io]; k = tk; ik = tik;
           }
           const get = m.computed ? `${nl}${B}.gf(${gs},${k},${ik})` : `${nl}${B}.gn(${gs},${k})`;
-          cur = [this.callWith(cs, `${B}.o=${cur[0]}`, `${B}.oid=${cur[1]}`, get, next), T];
+          // `a\n.b()\n.c()`: what is said of a call has to stand on the line of its name
+          if (m.property.loc.start.line > m.object.loc.start.line) cur = [`(${B}.o=${cur[0]},${B}.oid=${cur[1]},${nl}${this.callWith(cs, `${B}.o`, `${B}.oid`, get, next)})`, T];
+          else cur = [this.callWith(cs, `${B}.o=${cur[0]}`, `${B}.oid=${cur[1]}`, get, next), T];
         } else {
           const o = this.temp(), io = this.temp(), f = this.temp(), fi = this.temp();
           pre += `(${o}=${cur[0]},${io}=${cur[1]},${f}=${this.getter(gs, m, o, io)},${fi}=${T},false)?0:`;
@@ -569,6 +572,9 @@ class Writer {
         const o = this.temp(), io = this.temp();
         pre += `(${o}=${cur[0]},${io}=${cur[1]},false)?0:`;
         cur = [this.getter(gs, m, o, io), T];
+      } else if (m.property.loc.start.line > m.object.loc.start.line) {
+        const o = this.temp(), io = this.temp();
+        cur = [`(${o}=${cur[0]},${io}=${cur[1]},${NL(m.property.loc.start.line)}${this.getter(gs, m, o, io)})`, T];
       } else cur = [this.getter(gs, m, cur[0], cur[1]), T];
     }
     return pre ? `(${pre}${cur[0]})` : cur[0];
@@ -757,7 +763,7 @@ class Writer {
     } else {
       const [v, i] = this.V(node.body);
       if (ctx.async) main += `return ${B}.ar(${cell},${s},${NL(node.body.loc.start.line)}${v},${i});`;
-      else main += i === this.T ? `return ${v};` : `return ${B}.v(${v},${i});`;
+      else main += i === this.T ? `return(${v});` : `return ${B}.v(${v},${i});`;
     }
     let top = `const ${a}=${B}.${node.generator ? 'eg' : defaults ? 'eh' : 'en'}(${s});`;
     if (cell) top += `const ${cell}=${B}.ac();`;
@@ -776,7 +782,7 @@ class Writer {
     let code = `${B}.dp(${slot},${ctx.hold},${v},${id})`;
     const temps = this.ctx.temps;
     this.ctx = ctx;
-    if (temps.length) code = `(()=>{let ${temps.join(',')};return ${code}})()`;
+    if (temps.length) code = `(()=>{let ${temps.join(',')};return(${code})})()`;
     return code;
   }
   pSite(p, i) { const s = this.site('PARAM', p, { name: p.name, index: i }); if (p.binding) p.binding.sid = s; return s; }
@@ -828,7 +834,7 @@ class Writer {
     const n = !m.computed && m.key.type !== 'PrivateIdentifier' ? keyName(m.key) : m.key.type === 'PrivateIdentifier' ? '#' + m.key.name : undefined;
     const [v, i] = m.value ? this.V(m.value, n) : ['undefined', '-' + s];
     let code = `${B}.fd(${s},this,${name},${v},${i})`;
-    if (ctx.temps.length) code = `(()=>{let ${ctx.temps.join(',')};return ${code}})()`;
+    if (ctx.temps.length) code = `(()=>{let ${ctx.temps.join(',')};return(${code})})()`;
     this.ctx = ctx.parent;
     return code;
   }
@@ -1063,7 +1069,7 @@ class Writer {
         const [rv, ri] = this.V(d.init);
         const p = this.pattern(d.id, v, i, node.kind);
         const zero = p.zero;
-        return `${nl}${p.code}=(${v}=${rv},${i}=${ri},${zero}${B}.ds(${this.site('SPREAD', d.id)},${v},${i},${d.id.type === 'ArrayPattern' ? 1 : 0}))${p.after}`;
+        return `${nl}${p.code}=(${v}=${rv},${i}=${ri},${zero}${B}.ds(${this.site('SPREAD', d.id, { of: d.init })},${v},${i},${d.id.type === 'ArrayPattern' ? 1 : 0}))${p.after}`;
       }
       const x = d.id.name, b = d.id.binding, id = this.idOf(b);
       if (!d.init) {
@@ -1118,12 +1124,12 @@ class Writer {
         const v = this.tmp + this.count++, i = this.temp();
         head = `const ${v}`;
         const p = this.pattern(d.id, v, i, l.kind);
-        first = `${i}=${id(v)};${p.zero ? p.zero.slice(0, -1) + ';' : ''}${l.kind.includes('using') ? 'const' : l.kind} ${p.code}=${v}${p.after};`;
+        first = `${i}=${id(v)};${p.zero ? p.zero.slice(0, -1) + ';' : ''}${l.kind.includes('using') ? 'const' : l.kind} ${p.code}=${B}.ds(${this.site('SPREAD', d.id, { round: true })},${v},${i},${d.id.type === 'ArrayPattern' ? 1 : 0})${p.after};`;
       }
       if (d.init) head = `${l.kind} ${d.id.name}`; // `for (var i = 0 in …)`, sloppy only; the initialiser has no reader
     } else if (l.type === 'Identifier') {
-      if (l.binding && l.binding.kind !== 'import') { head = l.name; first = `${this.shadowed(l.binding, id(l.name))};`; }
-      else { head = l.name; first = `${B}.gs(${JSON.stringify(l.name)},${l.name},${id(l.name)});`; }
+      if (l.binding && l.binding.kind !== 'import') { head = l.name === 'async' && !node.await ? '(async)' : l.name; first = `${this.shadowed(l.binding, id(l.name))};`; }
+      else { head = l.name === 'async' && !node.await ? '(async)' : l.name; first = `${B}.gs(${JSON.stringify(l.name)},${l.name},${id(l.name)});`; }
     } else {
       const v = this.tmp + this.count++, i = this.temp();
       head = `const ${v}`;
@@ -1136,7 +1142,7 @@ class Writer {
         }
       } else {
         const p = this.pattern(l, v, i, 'assign');
-        first = `${i}=${id(v)};${p.zero ? p.zero.slice(0, -1) + ';' : ''}(${p.code}=${v}${p.after});`;
+        first = `${i}=${id(v)};${p.zero ? p.zero.slice(0, -1) + ';' : ''}(${p.code}=${B}.ds(${this.site('SPREAD', l, { round: true })},${v},${i},${l.type === 'ArrayPattern' ? 1 : 0})${p.after});`;
       }
     }
     const carries = [...this.jumps(node.body)].some(j => j !== 'c');
@@ -1231,7 +1237,7 @@ function named(code, name) {
   return `({${q}:${code}})[${q}]`;
 }
 // An expression statement may not start with `{`, `function`, `class` or `let[`.
-function guardStart(code) { return /^(\{|function\b|class\b|let\b|async\b)/.test(code.replace(/^\u0001\d+\u0002/, '')) ? `(${code})` : code; }
+function guardStart(code) { return /^(\{|function\b|class\b|let\b|async\b)/.test(code.replace(/^(\u0001\d+\u0002)+/, '')) ? `(${code})` : code; }
 function collect(p, out) {
   switch (p.type) {
     case 'Identifier': out.push(p); break;

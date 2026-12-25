@@ -1,0 +1,29 @@
+widest: NaN
+
+Why did it print 'NaN'?
+
+  It was printed here
+  parse-nan.js:4
+    4 │ console.log(`widest: ${widest}`);
+      │             ───────────────────
+      │             'widest: NaN'
+
+  `Math.max(a, b)` gave NaN
+  parse-nan.js:3
+    3 │ const widest = sizes.map(s => parseInt(s)).reduce((a, b) => Math.max(a, b), 0);
+      │                                                                      ─  ─
+      │                                                                      │  NaN
+      │                                                                      12
+
+  `parseInt(s)` gave NaN
+  parse-nan.js:3
+    3 │ const widest = sizes.map(s => parseInt(s)).reduce((a, b) => Math.max(a, b), 0);
+      │                                        ─
+      │                                        'auto'
+    →  'auto' does not start with a number.
+
+  'auto' is written here
+  parse-nan.js:2
+    2 │ const sizes = ['12px', '3px', 'auto'];
+      │                               ──────
+      │                               'auto'

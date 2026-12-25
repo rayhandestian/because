@@ -1,0 +1,16 @@
+undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  spread-undefined-wins.js:4
+    4 │ console.log(person.city);
+      │             ───────────
+      │             undefined
+
+  undefined is written here
+  spread-undefined-wins.js:2
+    2 │ const form = { name: 'Ada', city: undefined };
+      │                                   ─────────
+      │                                   undefined
+    →  On line 3, `...form` comes after `city`, so its `city` wins, although it is undefined.

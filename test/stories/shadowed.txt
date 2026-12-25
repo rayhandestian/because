@@ -1,0 +1,16 @@
+total 0
+
+Why did it print 'total 0'?
+
+  It was printed here
+  shadowed.js:5
+    5 │ console.log(`total ${total}`);
+      │             ────────────────
+      │             'total 0'
+
+  `total` is 0, written here
+  shadowed.js:2
+    2 │ let total = 0;
+      │             ─
+      │             0
+    →  Line 3 changes another variable called `total`, not this one.

@@ -1,0 +1,17 @@
+2 visits
+
+Why did it print '2 visits'?
+
+  It was printed here
+  object-as-key.js:5
+    5 │ console.log(`${visits[ann]} visits`);
+      │             ───────────────────────
+      │             '2 visits'
+
+  `visits[who]` became 2: (1 || 0) + 1
+  object-as-key.js:4, round 2 of the loop on line 4
+    4 │ for (const who of [ann, ben]) visits[who] = (visits[who] || 0) + 1;
+      │                                              ───────────
+      │                                              1
+    →  `ann` is an object. As the name of a property it becomes the text '[object Object]', the
+       same for every object. A `Map` can tell them apart.

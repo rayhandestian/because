@@ -1,0 +1,23 @@
+0 errors
+
+Why did it print '0 errors'?
+
+  It was printed here
+  never-counted.js:7
+    7 │ console.log(`${count} errors`);
+      │             ─────────────────
+      │             '0 errors'
+
+  `count` was still 0: line 5 would have changed it, but `line.startsWith('error')` was false 4
+  times
+  never-counted.js:5, round 4 of the loop on line 4
+    5 │ if (line.startsWith('error')) count++;
+      │     ────
+      │     'Error: net'
+    →  It would fit if capital letters did not count.
+
+  'Error: net' is written here
+  never-counted.js:2, round 4 of the loop on line 4
+    2 │ const log = ['ok', 'Error: disk', 'ok', 'Error: net'];
+      │                                         ────────────
+      │                                         'Error: net'

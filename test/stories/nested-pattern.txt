@@ -1,0 +1,19 @@
+TypeError: Cannot read properties of undefined (reading 'host')
+    at load (file:///home/claude/because/test/stories/nested-pattern.js:2)
+    at go (file:///home/claude/because/test/stories/nested-pattern.js:3)
+    at file:///home/claude/because/test/stories/nested-pattern.js:4
+
+  Because:
+
+  `url` was undefined, so `host` cannot be taken out of it
+  nested-pattern.js:2, in load()
+    2 │ async function load({ url: { host } }) { return host; }
+      │                            ────────
+
+  This object has no `url`. It has `uri`. Did you mean `uri`?
+  nested-pattern.js:2, in load()
+
+  It was made here
+  nested-pattern.js:3, in go()
+    3 │ const go = async () => { await load({ uri: 1 }); };
+      │                                     ──────────

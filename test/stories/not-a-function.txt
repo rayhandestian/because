@@ -1,0 +1,19 @@
+TypeError: users.getAll is not a function
+    at file:///home/claude/because/test/stories/not-a-function.js:4
+
+  Because:
+
+  `users.getAll` was undefined, not a function
+  not-a-function.js:4
+    4 │ console.log(users.getAll());
+      │             ─────
+      │             { list: list() }
+
+  This object has no `getAll`. It has `list`.
+  not-a-function.js:4
+
+  It was made here
+  not-a-function.js:2
+    2 │ const api = { users: { list: () => ['ann'] } };
+      │                      ───────────────────────
+    by way of not-a-function.js:3 `users`

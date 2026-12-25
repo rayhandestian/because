@@ -1,0 +1,22 @@
+ADA
+BO
+
+TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+    at file:///home/claude/because/test/stories/off-by-one.js:3
+
+  Because:
+
+  `names[i]` was undefined
+  off-by-one.js:3, round 3 of the loop on line 3
+    3 │ for (let i = 0; i <= names.length; i++) console.log(names[i].toUpperCase());
+      │                                                     ────────
+      │                                                     undefined
+
+  `names` has no element 2: it has 2 elements, 0 to 1
+  off-by-one.js:3, round 3 of the loop on line 3
+    →  `i <= names.length` lets `i` go one past the last; `<` would stop in time.
+
+  `i` was counted up twice to 2 (started at 0)
+  off-by-one.js:3, round 2 of the loop on line 3
+    3 │ for (let i = 0; i <= names.length; i++) console.log(names[i].toUpperCase());
+      │                                    ───

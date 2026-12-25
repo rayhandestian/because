@@ -1,0 +1,5 @@
+[
+  { "customer": "Amara", "lines": [{ "item": "kettle", "price": 29, "quantity": 1 }, { "item": "cups", "price": 4.5, "quantity": 6 }] },
+  { "customer": "Bo", "lines": [{ "item": "lamp", "price": 40, "quantity": 2 }], "discount": { "percentage": 10 } },
+  { "customer": "Chidi", "lines": [{ "item": "rug", "price": 120, "quantity": 1 }], "discount": { "percent": 25 } }
+]

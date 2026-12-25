@@ -1,0 +1,21 @@
+a has 2 tags
+
+Why did it print '2 tags'?
+
+  It was printed here
+  shared-default.js:7
+    7 │ console.log(`${a.name} has ${a.tags.length} tags`);
+      │             ─────────────────────────────────────
+      │             'a has 2 tags'
+
+  `b.tags.push('blue')` gave 2
+  shared-default.js:6
+    6 │ b.tags.push('blue');
+      │ ──────
+      │ ['red', 'blue']
+
+  `tags` was made here, still empty
+  shared-default.js:2
+    2 │ const blank = { tags: [] };
+      │                       ──
+    by way of shared-default.js:3 `Object.assign({ name }, blank)`

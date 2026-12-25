@@ -1,0 +1,23 @@
+100
+
+Why did it print '100'?
+
+  It was printed here
+  sort-numbers.js:5
+    5 │ console.log(cheapest);
+      │             ────────
+      │             100
+
+  `cheapest` is 100 because `sort()` put [100, 25, 9] in this order
+  sort-numbers.js:3
+    3 │ prices.sort();
+      │ ──────
+      │ [100, 25, 9]
+    →  Without a function to compare with, `sort()` compares texts: "10" comes before "9".
+
+  100 is written here
+  sort-numbers.js:2
+    2 │ const prices = [25, 100, 9];
+      │                     ───
+      │                     100
+    by way of sort-numbers.js:4 `cheapest`

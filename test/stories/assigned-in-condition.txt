@@ -1,0 +1,16 @@
+Welcome, admin
+
+Why did it print 'admin'?
+
+  It was printed here
+  assigned-in-condition.js:3
+    3 │ if (role = 'admin') console.log(`Welcome, ${role}`);
+      │                                 ──────────────────
+      │                                 'Welcome, admin'
+
+  'admin' is written here
+  assigned-in-condition.js:3
+    3 │ if (role = 'admin') console.log(`Welcome, ${role}`);
+      │            ───────
+      │            'admin'
+    →  This `=` puts a new value into `role`. To compare, use `===`.

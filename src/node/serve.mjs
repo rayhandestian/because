@@ -58,6 +58,8 @@ export function serve(root, { port = 0, host = '127.0.0.1', deps = false } = {})
 
   const server = http.createServer((q, r) => {
     const send = (code, type, body) => { r.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); r.end(body); };
+    // only for this computer, also when some other site's name has been pointed at it
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(q.headers.host || '')) return send(403, 'text/plain', 'only as localhost');
     let url;
     try { url = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { return send(400, 'text/plain', 'bad address'); }
     if (url === '/__because/page.js') return send(200, TYPES['.js'], fs.readFileSync(page));

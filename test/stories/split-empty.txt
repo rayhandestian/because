@@ -1,0 +1,25 @@
+1 words
+
+Why did it print '1 words'?
+
+  It was printed here
+  split-empty.js:4
+    4 │ console.log(`${words(input).length} words`);
+      │             ──────────────────────────────
+      │             '1 words'
+
+  `words(input)` had 1 element
+  split-empty.js:4
+
+  `words()` gave ['']: ''.split(' ')
+  split-empty.js:2, in words()
+    2 │ const words = s => s.split(' ');
+      │                    ─
+      │                    ''
+
+  `input` is '', written here
+  split-empty.js:3
+    3 │ const input = '';
+      │               ──
+      │               ''
+    by way of split-empty.js:4 `words(input)`

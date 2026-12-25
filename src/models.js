@@ -342,17 +342,20 @@ export function installModels(rt) {
     return callAny(s, o, io, args[0], ids[0] || 0, a, a.map((v, i) => lookup(list, isArray(list) ? i : String(i), v) || ids[1]));
   });
   const bound = new SafeWeakMap();
+  // can it be used with `new`? Asking runs none of its code
+  const canNew = f => { try { new (new Proxy(f, { construct: () => ({}) }))(); return true; } catch { return false; } };
   model(FP.bind, (s, f, o, io, args, ids) => {
     let target = o;
     if (fnInfo.has(o) && !fnInfo.get(o).cls) {
       // whoever calls the bound function, even the browser, the bound arguments keep their ids
       const given = ids.slice(1), inf = fnInfo.get(o);
-      target = function (...a) {
-        if (new.target) return Reflect.construct(o, a, new.target === target ? o : new.target);
-        const list = given.slice(); while (list.length < a.length) list.push(0);
-        return invoke(s, inf, o, io, this, ids[0] || 0, a, list);
-      };
-      for (const k of ['name', 'length']) { const d = Object.getOwnPropertyDescriptor(o, k); if (d && 'value' in d) Object.defineProperty(target, k, d); }
+      const go = (me, a) => { const list = given.slice(); while (list.length < a.length) list.push(0); return invoke(s, inf, o, io, me, ids[0] || 0, a, list); };
+      target = canNew(o) ? function (...a) { return new.target ? Reflect.construct(o, a, new.target === target ? o : new.target) : go(this, a); } : { bound(...a) { return go(this, a); } }.bound;
+      for (const k of ['name', 'length', 'prototype']) {
+        const d = Object.getOwnPropertyDescriptor(o, k);
+        if (d && !('value' in d)) target = o; // somebody watches; stay out of the way
+        else if (d && target !== o) Object.defineProperty(target, k, d);
+      }
     }
     const r = run(s, f, target, args, io, ids);
     if (fnInfo.has(o) && !fnInfo.get(o).cls) {

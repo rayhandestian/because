@@ -1,0 +1,22 @@
+Price 9
+
+Why did it print 'Price 9'?
+
+  It was printed here
+  switch-falls-through.js:10
+    10 │ console.log(`Price ${price('small')}`);
+       │             ─────────────────────────
+       │             'Price 9'
+
+  `p` became 9 here, because `size` was 'small'
+  switch-falls-through.js:4, in price()
+    4 │ switch (size) {
+      │         ────
+      │         'small'
+    →  `case 'small'` has no `break`, so it ran on into `case 'large'`.
+
+  'small' is written here
+  switch-falls-through.js:10
+    10 │ console.log(`Price ${price('small')}`);
+       │                            ───────
+       │                            'small'

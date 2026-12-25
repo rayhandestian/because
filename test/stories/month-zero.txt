@@ -1,0 +1,23 @@
+Invalid Date
+
+Why did it print 'Invalid'?
+
+  It was printed here
+  month-zero.js:4
+    4 │ console.log(String(when));
+      │             ────────────
+      │             'Invalid Date'
+
+  An invalid date was made here
+  month-zero.js:3
+    3 │ const when = new Date(text);
+      │                       ────
+      │                       '25/12/2026'
+    →  JavaScript cannot read '25/12/2026' as a date. It expects year-month-day, as in
+       '2026-12-25'.
+
+  `text` is '25/12/2026', written here
+  month-zero.js:2
+    2 │ const text = '25/12/2026';
+      │              ────────────
+      │              '25/12/2026'

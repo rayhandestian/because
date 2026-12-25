@@ -1,0 +1,15 @@
+undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  super-forgotten.js:4
+    4 │ console.log(new Circle('sun', 3).name);
+      │             ─────────────────────────
+      │             undefined
+
+  Nothing was passed for `name` here
+  super-forgotten.js:3, in new Circle
+    3 │ class Circle extends Shape { constructor(name, r) { super(); this.r = r; } }
+      │                                                     ───────
+    by way of super-forgotten.js:2 `this.name = name`

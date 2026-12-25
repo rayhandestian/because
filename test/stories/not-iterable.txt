@@ -1,0 +1,15 @@
+TypeError: settings.colours is not iterable
+    at file:///home/claude/because/test/stories/not-iterable.js:3
+
+  Because:
+
+  `settings.colours` was { red: 1 }, which cannot be gone through one by one
+  not-iterable.js:3
+    3 │ for (const c of settings.colours) console.log(c);
+      │                 ────────────────
+      │                 { red: 1 }
+
+  `colours` was made here: { red: 1 }
+  not-iterable.js:2
+    2 │ const settings = { colours: { red: 1 } };
+      │                             ──────────

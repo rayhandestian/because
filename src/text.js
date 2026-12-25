@@ -5,7 +5,7 @@ export function tell(steps, { color = false, name = f => f.name, indent = '  ', 
   const out = [];
   let prev = null;
   for (const st of steps) {
-    const title = sentence(st);
+    const title = sentence(st) + (st.more ? st.more.map(m => ` (${m.text})`).join('') : '');
     out.push(...wrap(title, 96).map(l => indent + c.bold(l)));
     if (st.file) {
       const again = prev && prev.file === st.file && prev.from === st.from && prev.to === st.to && st.marks.every(m => prev.marks.some(p => p.start === m.start) || !m.odd);
@@ -14,7 +14,6 @@ export function tell(steps, { color = false, name = f => f.name, indent = '  ', 
       const via = way(st, prev, again);
       if (via.length) out.push(...wrap(`by way of ${via.map(h => `${name(h.file)}:${h.line} \`${h.text}\``).join(', ')}`, 96).map(l => indent + '  ' + c.dim(l)));
       if (st.note) out.push(...wrap(st.note, 92).map((l, i) => indent + '  ' + (i ? '   ' : '→  ') + l));
-      if (st.more) for (const m of st.more) out.push(indent + c.dim(`(${m.text})`));
     }
     out.push('');
     prev = st;

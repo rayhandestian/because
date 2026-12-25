@@ -1,0 +1,22 @@
+undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  wrong-key-in-map.js:4
+    4 │ console.log(ages.get(id));
+      │             ────────────
+      │             undefined
+
+  `ages.get(id)` gave undefined
+  wrong-key-in-map.js:4
+    →  It has 1, 2. 2 is a number and '2' is a text; those are never the same.
+
+  Map(2) was made here
+  wrong-key-in-map.js:2
+    2 │ const ages = new Map([[1, 'one'], [2, 'two']]);
+      │                      ────────────────────────
+      │                      [[…], […]]
+
+  [[…], […]] was made here
+  wrong-key-in-map.js:2

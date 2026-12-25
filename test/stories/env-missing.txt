@@ -1,0 +1,18 @@
+TypeError: Cannot read properties of undefined (reading 'split')
+    at connect (file:///home/claude/because/test/stories/env-missing.js:3)
+    at file:///home/claude/because/test/stories/env-missing.js:4
+
+  Because:
+
+  `url` was undefined
+  env-missing.js:3, in connect()
+    3 │ const connect = url => url.split(':')[0];
+      │                        ───
+      │                        undefined
+
+  The environment variable `BECAUSE_TEST_DATABASE` is not set
+  env-missing.js:2
+    2 │ const settings = { db: process.env.BECAUSE_TEST_DATABASE };
+      │                        ───────────
+      │                        { PATH: '/root/.claude/rm-…', … }
+    by way of env-missing.js:4 `connect(settings.db)`

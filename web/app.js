@@ -68,11 +68,12 @@ async function start() {
   main = r.main;
   if (old) old.remove();
   f.style.position = ''; f.style.visibility = '';
-  playing = true; using = false; asked = null; story = [];
+  playing = r.busy; using = false; asked = null; story = []; fresh = false;
   clearAnswer();
   say('');
   draw();
-  $('step').disabled = $('scrub').disabled = !r.canvas;
+  if (!playing) { $('scrub').max = 1000; $('scrub').value = 1000; $('timelabel').textContent = 'Rewind'; }
+  $('scrub').disabled = !r.canvas; $('step').disabled = !r.canvas || !r.busy;
   $('play').disabled = !r.busy;
   setTimeout(() => { if (mine === runNo) call('coverage', main).then(marksNever); }, r.busy ? 900 : 0);
 }
@@ -115,7 +116,7 @@ function paintCode() {
 function marksNever(ranges) {
   if (!ranges) return;
   gutter.querySelectorAll('.never').forEach(b => { b.className = ''; b.title = `What did line ${b.dataset.line} do?`; });
-  for (const [a, b] of ranges) for (let l = lineOf(a); l <= lineOf(Math.max(a, b - 1)); l++) { const e = gutter.children[l]; if (e && text.slice(starts[l], starts[l + 1]).trim()) { e.className = 'never'; e.title = `Line ${l + 1} has not run. Why not?`; } }
+  for (const [a, b] of ranges) for (let l = lineOf(a); l <= lineOf(Math.max(a, b - 1)); l++) { const e = gutter.children[l], first = starts[l] + lineText(l).search(/\S/); if (e && lineText(l).trim() && first >= a && first < b) { e.className = 'never'; e.title = `Line ${l + 1} has not run. Why not?`; } }
 }
 const lineOf = pos => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (starts[m] <= pos) lo = m; else hi = m - 1; } return lo; };
 function setText(t) { text = t; edit.value = t; paintCode(); unlight(); }
@@ -295,25 +296,27 @@ function draw() {
   $('play').textContent = playing ? 'Pause' : 'Play';
   $('use').setAttribute('aria-pressed', using);
   $('use').textContent = using ? 'Back to asking' : 'Use the program';
-  if (playing) { $('scrub').max = 1; $('scrub').value = 1; $('timelabel').textContent = 'Rewind'; }
+  if (playing) { fresh = false; $('scrub').max = 1000; $('scrub').value = 1000; $('timelabel').textContent = 'Rewind'; }
 }
 $('play').onclick = () => { if (playing) { playing = false; call('pause'); showMoments(); } else { playing = true; asked = null; clearAnswer(); unlight(); call('play'); } draw(); };
-$('step').onclick = async () => { playing = false; draw(); await call('step'); showMoments(); };
+$('step').onclick = async () => { playing = false; draw(); await call('step'); fresh = false; $('scrub').value = $('scrub').max; $('timelabel').textContent = 'Rewind'; showMoments(); };
 $('use').onclick = () => setUse(!using);
 function setUse(on) { using = on; asked = null; clearAnswer(); unlight(); call('mode', on ? 'use' : 'ask'); if (on) { playing = true; frame.focus(); hint(program.use || 'The pointer and the keys belong to the program now. Press Escape to ask again.'); } draw(); }
-let how = 'pictures', count = 0;
-async function showMoments() {
-  const m = await call('moments');
-  if (!m || !m.n) return;
-  count = m.n; how = m.how;
-  $('scrub').max = m.n - 1; $('scrub').value = m.n - 1;
+let how = 'pictures', fresh = false, fetching = null;
+// How many pictures (or strokes) are there to go back to? The handle stays where it is, in proportion.
+function showMoments() {
+  if (fetching) return fetching;
+  fetching = call('moments').then(m => {
+    fetching = null;
+    if (!m || !m.n) return;
+    const share = +$('scrub').value / Math.max(1, +$('scrub').max);
+    how = m.how; fresh = true;
+    $('scrub').max = m.n - 1; $('scrub').value = Math.round(share * (m.n - 1));
+  });
+  return fetching;
 }
-let grabbing = null;
-$('scrub').addEventListener('pointerdown', () => { grab(); });
-$('scrub').addEventListener('keydown', () => { grab(); });
-function grab() { if (!playing && count) return; const share = +$('scrub').value / Math.max(1, +$('scrub').max); playing = false; draw(); call('pause'); grabbing = showMoments().then(() => { grabbing = null; $('scrub').value = Math.round(share * (count - 1)); }); }
 $('scrub').addEventListener('input', async () => {
-  if (grabbing) await grabbing;
+  if (!fresh) { playing = false; $('play').textContent = 'Play'; await call('pause'); await showMoments(); }
   const i = +$('scrub').value;
   asked = null; clearAnswer(); unlight();
   $('timelabel').textContent = `${how === 'strokes' ? 'stroke' : 'picture'} ${i + 1}`;

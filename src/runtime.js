@@ -8,6 +8,7 @@ const apply = Reflect.apply;
 const construct = Reflect.construct;
 const isArray = Array.isArray;
 const getProto = Object.getPrototypeOf;
+const getDesc = Object.getOwnPropertyDescriptor;
 const has = Object.prototype.hasOwnProperty;
 const hasOwn = (o, k) => apply(has, o, [k]);
 
@@ -145,6 +146,31 @@ export function createRuntime(options = {}) {
     return blame(new TypeError(`${text} ${what}`), s, 'call', id);
   }
 
+  // Is there no way to go through v one by one? Without running a getter: the engine will do that itself.
+  function noItems(v) {
+    if (v === null || v === undefined) return true;
+    if (typeof v === 'string' || isArray(v)) return false;
+    if (!isObj(v)) return typeof v[Symbol.iterator] !== 'function';
+    for (let p = v; p !== null; p = getProto(p)) {
+      if (proxies.has(p)) return false;
+      const d = getDesc(p, Symbol.iterator);
+      if (d) return !d.get && !d.set && typeof d.value !== 'function';
+    }
+    return true;
+  }
+  function cannotIterate(s, v, id) {
+    const n = sites[s], of = n.of || n.node.right;
+    const text = of ? calleeText(of, n.file.src) : '.for';
+    return blame(new TypeError(`${text === '(intermediate value)' ? (isObj(v) ? 'object' : String(v)) : text} is not iterable`), s, 'iterate', id);
+  }
+  // `const { a } = null`
+  function cannotTake(s, v, id) {
+    const n = sites[s], p = n.node.properties[0];
+    const key = p && p.type !== 'RestElement' && !p.computed ? `property '${p.key.type === 'Identifier' ? p.key.name : p.key.value}' of ` : '';
+    const text = n.of ? calleeText(n.of, n.file.src) : n.round ? '.for' : v === null ? 'object null' : 'undefined';
+    return blame(new TypeError(`Cannot destructure ${key}'${text}' as it is ${v}.`), s, 'take', id);
+  }
+
   const info = (s) => {
     let i = infoBySite[s];
     if (!i) {
@@ -157,6 +183,47 @@ export function createRuntime(options = {}) {
 
   // ---- calls -------------------------------------------------------------------------------------------------------
 
+  // `function area({ width }) {…}` called without anything to take apart fails before its body starts. The engine says
+  // so; this finds out which argument it was.
+  function unfit(inf, args, ids) {
+    const seek = (p, v, id, given) => {
+      if (p.type === 'AssignmentPattern') { if (v === undefined) return null; p = p.left; }
+      if (p.type === 'ArrayPattern') return noItems(v) ? { s: given, id, what: 'iterate' } : null;
+      if (p.type !== 'ObjectPattern') return null;
+      if (v === null || v === undefined) return { s: given, id, what: 'take' };
+      for (const q of p.properties) {
+        if (q.type === 'RestElement' || q.computed || !isObj(v) || proxies.has(v)) continue;
+        const k = q.key.type === 'Identifier' ? q.key.name : String(q.key.value), d = getDesc(v, k);
+        if (d && !('value' in d)) continue;
+        const x = d ? d.value : k in v ? v[k] : undefined;
+        const t = q.value.type === 'AssignmentPattern' ? q.value.left : q.value;
+        if (!t.type.endsWith('Pattern') || (x === undefined && t !== q.value) || (x !== undefined && x !== null && !isObj(x))) continue;
+        if (!t.tsid) { const file = sites[given].file; sites.push({ type: 'TAKE', node: t, file, of: k }, { type: 'SPREAD', node: t, file, name: k }); t.tsid = sites.length - 2; }
+        const r = seek(q.value, x, B.dg(t.tsid, v, id, k, x), t.tsid + 1);
+        if (r) return r;
+      }
+      return null;
+    };
+    let fn = sites[inf.s].node;
+    if (fn.type.startsWith('Class')) { const m = fn.body.body.find(x => x.type === 'MethodDefinition' && x.kind === 'constructor'); if (!m) return null; fn = m.value; }
+    const ps = fn.params || [];
+    for (let i = 0; i < ps.length; i++) {
+      if (ps[i].type === 'RestElement' || ps[i].type === 'Identifier') continue;
+      const t = ps[i].type === 'AssignmentPattern' ? ps[i].left : ps[i];
+      const r = seek(ps[i], args[i], i < args.length ? ids[i] || 0 : t.sid ? -t.sid : 0, t.sid || 0);
+      if (r && r.s) return r;
+    }
+    return null;
+  }
+  function neverStarted(e, inf, args, ids, c) {
+    if (!(e instanceof TypeError) || errRows.has(e)) return;
+    const h = held[held.length - 1];
+    if (B.pend !== ids && !(h && h.ids === ids)) return;
+    if (h && h.ids === ids) held.pop();
+    const u = unfit(inf, args, ids);
+    if (u) { const k = B.k; B.k = c; blame(e, u.s, u.what, u.id); B.k = k; }
+  }
+
   // f is one of the program's own functions
   function invoke(s, inf, f, fi, th, ti, args, ids) {
     const k0 = B.k;
@@ -166,7 +233,7 @@ export function createRuntime(options = {}) {
     B.k = c; B.pend = ids; B.pt = ti; B.t = 0;
     const d = ++B.deep;
     if (inf.async) cellStack[d] = null;
-    try { r = apply(f, th, args); } finally { B.k = k0; B.pend = null; B.deep = d - 1; }
+    try { r = apply(f, th, args); if (inf.async && B.pend === ids) { const u = unfit(inf, args, ids); if (u) B.expect = { ...u, k: c }; } } catch (e) { neverStarted(e, inf, args, ids, c); throw e; } finally { B.k = k0; B.pend = null; B.deep = d - 1; }
     if (inf.async && cellStack[d]) cells.set(r, cellStack[d]);
     if (inf.gen) { genObjs.set(r, inf); B.t = -inf.s; }
     B.t = node(s + 1, B.t, c, 0, r);
@@ -178,7 +245,7 @@ export function createRuntime(options = {}) {
     let r;
     B.k = c; B.pend = ids; B.pt = 0; B.t = 0;
     const d = ++B.deep;
-    try { r = apply(f, undefined, args); } finally { B.k = k0; B.pend = null; B.deep = d - 1; }
+    try { r = apply(f, undefined, args); } catch (e) { neverStarted(e, info(fnInfo.get(f) ? fnInfo.get(f).s : -fi), args, ids, c); throw e; } finally { B.k = k0; B.pend = null; B.deep = d - 1; }
     B.t = node(s + 1, B.t, c, 0, r);
     return r;
   }
@@ -248,8 +315,10 @@ export function createRuntime(options = {}) {
       B.k = nodeX(s, -inf.s, 0, cat(0, ids), args[0]);
       B.pend = ids; B.pt = 0; B.t = 0;
       const d = ++B.deep;
+      if (inf.async) cellStack[d] = null;
       try {
         const r = apply(cb, this, args);
+        if (inf.async && cellStack[d]) cells.set(r, cellStack[d]);
         B.pend = null;
         if (after) after(B.t, r, args);
         return r;
@@ -286,6 +355,7 @@ export function createRuntime(options = {}) {
       r = m && m.make ? m.make(s, C0, args, ids) : construct(C0, args);
     } catch (e) {
       if (e instanceof TypeError && / is not a constructor$/.test(e.message) && !fnInfo.has(C0) && !C0.prototype) throw notCallable(s, ci, 'is not a constructor');
+      if (inf) neverStarted(e, inf, args, ids, c);
       B.k = k0;
       throw inf ? e : blame(e, s, 'native', 0, cat(0, ids));
     } finally { B.k = k0; B.pend = null; B.deep = d; }
@@ -465,12 +535,17 @@ export function createRuntime(options = {}) {
     // the start of a loop over things: round 0
     e0(s, v, i, of) {
       B.pend = null;
-      if (of && (v === null || v === undefined || (typeof v !== 'string' && typeof v[Symbol.iterator] !== 'function'))) B.expect = { s, id: i, what: 'iterate', k: B.k };
+      if (of && noItems(v)) throw cannotIterate(s, v, i);
       node(s, i, 0, 0, v);
       return v;
     },
     ds(s, v, i, arr) {
-      if (v === null || v === undefined || (arr && typeof v !== 'string' && typeof v[Symbol.iterator] !== 'function')) B.expect = { s, id: i, what: arr ? 'iterate' : 'take', k: B.k };
+      if (arr) {
+        if (noItems(v)) {
+          if (isObj(v) && sites[s].of) throw cannotIterate(s, v, i);
+          B.expect = { s, id: i, what: 'iterate', k: B.k }; // the engine words these well itself
+        }
+      } else if (v === null || v === undefined) throw cannotTake(s, v, i);
       return v;
     },
     it(s, i, k, n) { if (k >= 0) B.k = k; B.k = node(s, i, n, 0, true); if ((n & 1023) === 0) tick(); },
@@ -541,7 +616,7 @@ export function createRuntime(options = {}) {
     p(t, v, i) { t.push(i); return v; },
     ck(t, k, ik) { const key = typeof k === 'object' && k !== null || typeof k === 'function' ? toKey(k) : k; t.push({ key }); B.t = ik; return key; },
     os(t, v, i) { t.push({ from: v, i }); return v; },
-    sp(t, v, i) {
+    sp(t, v, i, s) {
       const k0 = B.k;
       const out = [];
       if (isArray(v) && v[Symbol.iterator] === Array.prototype[Symbol.iterator]) {
@@ -550,7 +625,7 @@ export function createRuntime(options = {}) {
         for (let j = 0; j < out.length; j++) t.push((sh && lookup(v, j, out[j])) || i);
         return out;
       }
-      if (v === null || v === undefined || (typeof v !== 'string' && typeof v[Symbol.iterator] !== 'function')) B.expect = { s: 0, id: i, what: 'iterate', k: B.k };
+      if (noItems(v)) throw cannotIterate(s, v, i);
       const isArgs = isObj(v) && Object.prototype.toString.call(v) === '[object Arguments]';
       const isGen = isObj(v) && genObjs.has(v);
       const it = isObj(v) ? iterators.get(v) : undefined;
@@ -565,11 +640,12 @@ export function createRuntime(options = {}) {
     O(s, t, o) {
       const sh = new Shadow(o, trace.n);
       const plan = sites[s].plan || (sites[s].plan = objectPlan(sites[s].node));
-      let j = 0;
+      let j = 0, mix = null;
       for (let q = 0; q < plan.length; q++) {
         const p = plan[q];
         if (p.kind === 'spread') {
           const m = t[j++];
+          (mix || (mix = [])).push(m.i);
           copyIds(sh, m.from, o);
           sh.rest = m.i;
           continue;
@@ -582,7 +658,7 @@ export function createRuntime(options = {}) {
         sh.set(key, p.psid && id >= 0 ? node(p.psid, id, 0, 0, o[key]) : id);
       }
       shadows.set(o, sh);
-      B.t = node(s, 0, 0, 0, o);
+      B.t = mix ? nodeX(s, 0, 0, mix, o) : node(s, 0, 0, 0, o);
       sh.origin = B.t;
       return o;
     },

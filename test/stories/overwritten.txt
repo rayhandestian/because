@@ -1,0 +1,16 @@
+light
+
+Why did it print 'light'?
+
+  It was printed here
+  overwritten.js:5
+    5 │ console.log(settings.theme);
+      │             ──────────────
+      │             'light'
+
+  'light' is written here
+  overwritten.js:2
+    2 │ const defaults = { theme: 'light', size: 12 };
+      │                           ───────
+      │                           'light'
+    →  On line 4, `...defaults` comes after `...user`, so its `theme` wins over 'dark'.
