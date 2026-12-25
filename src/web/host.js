@@ -136,7 +136,8 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
   // Conditions, loops and calls, from the outside in.
   function reasons(k, max = 14) {
     const out = [];
-    for (const f of why.frames(k, 40)) {
+    for (const f of why.frames(k, 200)) {
+      if (f.file && f.file.lib && out.length) continue; // how a library goes about it
       if (f.kind === 'if' || f.kind === 'switch') out.push(...why.conditionSteps(f));
       else if (f.kind === 'call') out.push({ ...callStep(f.id, `\`${f.callee}\` was called`), kind: 'call' });
       else if (f.kind === 'each' || f.kind === 'loop') { const n = f.node; out.push({ kind: 'loop', id: f.id, title: `this was round ${f.round} of a loop`, hops: [], marks: [], when: null, ...why.place({ file: f.file }, f.test || n.right || n) }); } else if (f.kind === 'event') out.push(eventStep(f));

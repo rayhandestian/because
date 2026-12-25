@@ -4,6 +4,7 @@ import module from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import util from 'node:util';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { instrument } from '../instrument.js';
 import { createRuntime } from '../runtime.js';
@@ -96,7 +97,7 @@ export function install(opts = {}) {
       if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
       let format = guess ? (/ts$/.test(p) ? 'commonjs-typescript' : 'commonjs') : r.format;
       const typed = src;
-      if (format.endsWith('-typescript')) { src = quietly(() => module.stripTypeScriptTypes(src)); format = format.replace('-typescript', ''); }
+      if (format.endsWith('-typescript')) { try { src = quietly(() => module.stripTypeScriptTypes(src)); } catch { return r; /* Node will say what is wrong */ } format = format.replace('-typescript', ''); }
       const file = { id: files.size, name: p, url };
       files.set(url, file);
       try {
@@ -216,7 +217,7 @@ export function install(opts = {}) {
     try { e.message += add; if (typeof st === 'string') e.stack = st.includes('  Because:\n') ? st : st + '\n' + add; } catch { /* frozen */ }
   };
   if (T) {
-    for (const f of new Set([T, T.test, T.it, T.test?.only, T.it?.only])) {
+    for (const f of new Set([T, T.test, T.it, T.describe, T.suite, T.test?.only, T.it?.only])) {
       if (typeof f !== 'function') continue;
       rt.models.set(f, (s, _f, o, io, args, ids) => {
         const i = args.findLastIndex(a => typeof a === 'function');
@@ -228,7 +229,11 @@ export function install(opts = {}) {
           return r && typeof r.then === 'function' ? r.then(v => v, e => { retell(e); throw e; }) : r;
         }, 'length', { value: cb.length });
         const list = args.slice(); list[i] = wrapped;
-        return rt.native(s, f, o, io, list, ids);
+        // the runner asks from where it was called, to say where the test is
+        const site = rt.sites[s], at = site.node.loc.start, js = '(f,...a)=>f(...a)';
+        let from = f;
+        try { const go = vm.runInThisContext(js, { filename: site.file.url || site.file.name, lineOffset: at.line - 1, columnOffset: at.column - js.indexOf('f(') }); from = function (...a) { return go(f, ...a); }; } catch { /* then it will be somewhere in here */ }
+        return rt.native(s, from, o, io, list, ids);
       });
     }
   }

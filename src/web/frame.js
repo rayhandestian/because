@@ -226,7 +226,7 @@ export function lens(win, up) {
     if (e.type !== 'pointerdown') return;
     if (h.clock.playing) h.clock.pause();
     const t = under(e.clientX, e.clientY);
-    if (!t) { drop(); return; }
+    if (!t) { drop(e.target && e.target.nodeName ? e.target.nodeName.toLowerCase() : ''); return; }
     lastKey = t.key;
     showTarget(t);
     const questions = questionsFor(t);
@@ -234,7 +234,7 @@ export function lens(win, up) {
     const first = questions[0];
     up({ ev: 'pick', x: e.clientX, y: e.clientY, edge, label: labelOf(t), light: lightOf(t), questions, key: first && first.key, steps: first ? answer(first.key) : [] });
   }
-  function drop() { picked = null; wipe(); up({ ev: 'drop' }); }
+  function drop(on) { picked = null; wipe(); up({ ev: 'drop', on: typeof on === 'string' ? on : '' }); }
   win.addEventListener('pointermove', onMove, true);
   doc.documentElement.addEventListener('pointerleave', onLeave, true);
   win.addEventListener('blur', () => { if (hovering) onLeave(); });

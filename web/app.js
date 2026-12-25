@@ -31,8 +31,8 @@ addEventListener('message', e => {
   if (f) f(d);
 });
 
-const FRAME_STYLE = `html{background:#fdfcf8}body{margin:0}canvas{display:block;max-width:100%;height:auto;width:100%}
-.because-console{font:16px/1.6 'Rec Code',ui-monospace,Menlo,Consolas,monospace;color:#23302d;background:#fdfcf8;padding:20px 26px;white-space:pre-wrap;overflow-wrap:anywhere;font-variant-ligatures:none;max-height:460px;overflow:auto}
+const CANVAS_STYLE = 'html{background:#fdfcf8}body{margin:0}canvas{display:block;max-width:100%;height:auto;width:100%}'; // a page brings its own
+const FRAME_STYLE = `.because-console{font:16px/1.6 'Rec Code',ui-monospace,Menlo,Consolas,monospace;color:#23302d;background:#fdfcf8;padding:20px 26px;white-space:pre-wrap;overflow-wrap:anywhere;font-variant-ligatures:none;max-height:460px;overflow:auto}
 canvas~.because-console{border-top:1px solid #ddd8ca;max-height:150px;padding:10px 20px;font-size:14px}
 .because-line{min-height:1.6em}.because-line .odd{color:#c92a2a}.because-line.crash{color:#c92a2a;font-weight:700}.because-line.warn{color:#935d00}.because-line.error{color:#c92a2a}
 .because-lit{background:#ffe89a}`;
@@ -42,19 +42,28 @@ canvas~.because-console{border-top:1px solid #ddd8ca;max-height:150px;padding:10
 let library = null;
 const runtime = () => library || (library = fetch('because.js').then(r => r.text()).then(t => t.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')));
 
+// What was pasted into "Your program": a page, a drawing, or something that only prints?
+const kindOf = t => (/^\s*</.test(t) ? 'html' : /\bcanvas\b|getContext/.test(t) ? 'canvas' : /\bdocument\b/.test(t) ? 'page' : 'text');
+function explain(bad, src) {
+  if (/^\s*(import|export)\b/m.test(src) && /'import'|'export'|import\.meta/.test(bad.message)) return 'This page runs plain scripts, without `import` and `export`. The command line tool runs modules.';
+  if (/:\s*(string|number|boolean|any|void)\b|^\s*(interface|enum)\s+\w+|^\s*type\s+\w+\s*=/m.test(src)) return `${bad.message}, line ${bad.line}. This looks like TypeScript, which only the command line tool can run.`;
+  return `${bad.message}${bad.line ? `, line ${bad.line}` : ''}`;
+}
+
 async function start() {
   const mine = ++runNo;
   const src = text;
+  if (program.id === 'yours') program = { ...program, kind: kindOf(src) };
   const lib = await runtime();
   if (mine !== runNo) return;
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-scripts');
   f.title = 'What the program made';
   const here = new URL('.', location.href).href;
-  f.srcdoc = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Rec Code';src:url(${here}fonts/recursive-code.woff2) format('woff2');font-weight:300 800}${program.kind === 'html' ? FRAME_STYLE.replace('html{background:#fdfcf8}', '') : FRAME_STYLE}</style><body><script>${lib}</script><script>document.querySelectorAll('script').forEach(s => s.remove()); Because.serveFrame(window)</script>`;
+  f.srcdoc = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Rec Code';src:url(${here}fonts/recursive-code.woff2) format('woff2');font-weight:300 800}${program.kind === 'html' ? '' : CANVAS_STYLE}${FRAME_STYLE}</style><body><script>${lib}</script><script>document.querySelectorAll('script').forEach(s => s.remove()); Because.serveFrame(window)</script>`;
   const size = program.size || [640, 420];
   f.style.aspectRatio = program.kind === 'text' ? 'auto' : `${size[0]} / ${size[1]}`;
-  if (program.kind === 'text') f.style.height = '420px';
+  if (program.kind === 'text') f.style.height = '420px'; else f.style.maxWidth = `calc(46vh * ${(size[0] / size[1]).toFixed(4)})`; // leave room for the answers
   const old = frame;
   if (old) { f.style.position = 'absolute'; f.style.visibility = 'hidden'; }
   const ready = new Promise(r => { f.onready = r; });
@@ -71,7 +80,7 @@ async function start() {
   if (mine !== runNo) { f.remove(); return; }
   if (!r.ok) {
     f.remove(); frame = was.frame; calls = was.calls;
-    say(`${r.bad.message}${r.bad.line ? `, line ${r.bad.line}` : ''}`, true, r.bad.line);
+    say(explain(r.bad, src), true, r.bad.line);
     return;
   }
   main = r.main;
@@ -97,12 +106,14 @@ const events = {
   leave(d) { playing = d.playing; draw(); if (asked) { light(asked.light); threads(null); } else unlight(); },
   drop() { asked = null; story = []; clearAnswer(); unlight(); },
   escape() { if (using) setUse(false); else call('drop'); },
-  crash({ message, index }) { void index; say(message, true); },
+  crash() { /* the frame shows it, below or instead of the picture */ },
   async pick(d) {
     if (!d.light.length) { const s = d.steps.find(x => x.file === main); if (s) d.light = [{ file: main, start: s.start, end: s.end, w: 1 }]; }
     asked = d; playing = false; draw();
     light(d.light); threads(d, d.light); reveal(d.light, 0);
     ask(d.questions, d.key, d.steps);
+    // the answer should be in sight
+    if ($('story').getBoundingClientRect().top + 150 > innerHeight) scrollTo({ top: scrollY + $('board').getBoundingClientRect().top - 10, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
 };
 let at = null;
@@ -338,23 +349,25 @@ $('scrub').addEventListener('input', async () => {
 
 function say(t, bad, line) {
   status.textContent = t; status.className = bad ? 'bad' : '';
+  $('stage').classList.toggle('stale', !!bad); // the picture is still the one from before
   gutter.querySelectorAll('.bad').forEach(b => b.classList.remove('bad'));
   if (line) gutter.children[line - 1]?.classList.add('bad');
 }
 
-let typing = false, typeTimer = 0;
+let typing = false, typeTimer = 0, wrote = false;
 edit.addEventListener('input', () => {
-  typing = true;
+  typing = true; wrote = true;
   text = edit.value;
   paintCode(); unlight();
   clearTimeout(typeTimer);
   typeTimer = setTimeout(() => { typing = false; program = { ...program, name: program.name }; save(); start(); }, 500);
 });
 edit.addEventListener('keydown', e => {
-  if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+  // Tab writes spaces for somebody who is writing, and moves on for somebody who is only passing through
+  if (e.key === 'Tab' && !e.shiftKey && wrote) { e.preventDefault(); document.execCommand('insertText', false, '  '); }
   if (e.key === 'Escape') edit.blur();
 });
-edit.addEventListener('focus', () => { typing = false; });
+edit.addEventListener('focus', () => { typing = false; wrote = false; });
 addEventListener('scroll', () => { if (last && at && hoveringStage) threads(at, last); else threads(null); }, { passive: true });
 code.addEventListener('scroll', () => { if (last && at && hoveringStage) threads(at, last); });
 addEventListener('resize', measure);

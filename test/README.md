@@ -1,6 +1,6 @@
 # Tests and measurements
 
-`npm test` takes a few seconds and needs nothing else. It compares small programs before and after rewriting ([`unit/behaviour.test.js`](unit/behaviour.test.js)), checks the command line, the test hook and the web server ([`unit/tools.test.js`](unit/tools.test.js)), and compares the stories of the 40 programs in [`stories/`](stories) with the `.txt` file beside each. The stories are worth reading to get an idea of what the explanations are like. `node test/run-stories.mjs --write` renews them after a change; read the difference before you believe it.
+`npm test` takes a few seconds and needs nothing else. It compares small programs before and after rewriting ([`unit/behaviour.test.js`](unit/behaviour.test.js)), checks the command line, the test hook and the web server ([`unit/tools.test.js`](unit/tools.test.js)), and compares the stories of the 61 programs in [`stories/`](stories) with the `.txt` file beside each. The stories are worth reading to get an idea of what the explanations are like. `node test/run-stories.mjs --write` renews them after a change; read the difference before you believe it.
 
 The larger measurements need other projects. Their results are in [`../results/`](../results).
 

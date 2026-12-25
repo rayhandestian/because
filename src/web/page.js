@@ -43,13 +43,13 @@ function say(t) { $('hint').innerHTML = ticks(t); $('hint').hidden = !t; }
 function paint(key) {
   $('questions').replaceChildren(...questions.map(q => { const b = doc.createElement('button'); b.type = 'button'; b.textContent = q.q; b.setAttribute('aria-pressed', q.key === key); b.onclick = () => { story = L.api.answer(q.key); paint(q.key); }; return b; }));
   $('story').replaceChildren(...story.map((_, i) => stepView(story, i, {
-    doc, names: true, source: f => h.files[f].shown, columns: () => Math.floor(($('panel').clientWidth - 90) / w14),
+    doc, names: true, source: f => h.files[f].shown, columns: () => Math.floor((($('panel').clientWidth || Math.min(520, win.innerWidth)) - 90) / w14), // it may not be on show yet
     follow: (k, id) => { story[k].followed = id; story = [...story.slice(0, k + 1), ...h.story(id)]; paint(key); },
   })));
 }
 function onEvent(d) {
   if (d.ev === 'pick') { questions = d.questions; story = d.steps; say(questions.length ? '' : 'The program did not make this; it is part of the page itself.'); paint(d.key); draw(); }
-  if (d.ev === 'drop' && host) { questions = []; story = []; say('The program did not make this; it is part of the page itself.'); paint(); }
+  if (d.ev === 'drop' && host) { questions = []; story = []; say(d.on === 'canvas' ? 'Nothing has been painted on this spot.' : d.on ? 'The program did not make this; it is part of the page itself.' : 'Point at something on the page and click.'); paint(); }
   if (d.ev === 'held' || d.ev === 'leave') draw();
   if (d.ev === 'escape' && asking) set(false);
 }

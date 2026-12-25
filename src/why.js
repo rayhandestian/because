@@ -302,7 +302,13 @@ export function createWhy(rt) {
       if (q && faults.has(cur) && !opts.inner) { steps.push(...errorStory(cur, { max: Math.max(2, max - q), inner: true })); break; }
       // a single character of a text has a history of its own
       if (ch !== undefined && typeof r0.v === 'string') {
-        const o = charOrigin(rt, { row, inputs, trail, sites }, cur, ch, true);
+        let first = null;
+        const o = charOrigin(rt, { row, inputs, trail, sites, passed: r => { first = first || r; } }, cur, ch, true);
+        if (first && !told.has('r' + first.id)) {
+          told.add('r' + first.id);
+          const s = siteOf(first), n = s.node, x = first.x[1] ? valueOf(first.x[1]) : undefined;
+          steps.push({ kind: 'made', id: first.id, value: first.v, title: `\`${brief(s, n, 60)}\` changed only the first of several`, hops: [], marks: [], when: when(first), note: typeof x === 'string' ? '`replaceAll` would change every one.' : 'With the flag `g` it would change every one.', ...place(s, n) });
+        }
         if (o && o.id !== cur) { cur = o.id; ch = o.at; r0 = row(cur); if (!r0) continue; }
       }
       const t = trail(cur);

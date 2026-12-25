@@ -71,4 +71,4 @@ texts                   1.80 ms    21.2 ms  ×12  240174 entries
 map, filter, reduce     1.43 ms    43.8 ms  ×31  420160 entries
 ```
 
-Whole programs are in the table above: between hardly any difference, when they mostly wait, and about 30 times. The history takes about 300 MB when it is full, plus what it keeps alive.
+Whole programs are in the table above: between hardly any difference, when they mostly wait, and about 30 times. The history takes 300 to 450 MB when it is full, plus what it keeps alive.

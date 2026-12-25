@@ -19,33 +19,37 @@ const HELP = `because: run a JavaScript or TypeScript program, then ask it why
   --deps       look inside node_modules too
   --json       answer as JSON
   --port N     for web pages: the port to use
-  --quiet      do not show what the program prints
+  --quiet      do not show what the program writes to standard output
 
 To use it with a test runner: node --import because/register --test
 `;
 
 const argv = process.argv.slice(2);
 const opts = { asks: [], steps: 12 };
-let i = 0;
-for (; i < argv.length; i++) {
-  const a = argv[i];
-  if (a === '--why' || a === '-w') opts.asks.push({ why: argv[++i] });
-  else if (a.startsWith('--why=')) opts.asks.push({ why: a.slice(6) });
-  else if (a === '--at') opts.asks.push({ at: argv[++i] });
-  else if (a.startsWith('--at=')) opts.asks.push({ at: a.slice(5) });
-  else if (a === '--steps') opts.steps = +argv[++i] || 12;
-  else if (a === '--port') opts.port = +argv[++i] || 0;
+const wrong = t => { process.stderr.write(`because: ${t}\n\nbecause --help lists what it can do.\n`); process.exit(2); };
+// One option at position i; returns the position of the last thing it used, or -1 if this is no option.
+function option(i) {
+  const [a, given] = argv[i].startsWith('--') && argv[i].includes('=') ? [argv[i].slice(0, argv[i].indexOf('=')), argv[i].slice(argv[i].indexOf('=') + 1)] : [argv[i], undefined];
+  const value = what => { if (given !== undefined) return given; if (i + 1 >= argv.length) wrong(`${a} needs ${what}`); return argv[++i]; };
+  const number = (what, least) => { const t = value(what); if (!/^\d+$/.test(t) || +t < least) wrong(`${a} needs ${what}, not ${t}`); return +t; };
+  if (a === '--why' || a === '-w') opts.asks.push({ why: value('a text that the program printed') });
+  else if (a === '--at') { const at = value('a line number, FILE:LINE or LINE:NAME'); if (!/^(?:.*?\D.*?:)?\d+(?::.*)?$/.test(at)) wrong(`--at needs a line number, FILE:LINE or LINE:NAME, not ${at}`); opts.asks.push({ at }); } else if (a === '--steps') opts.steps = number('a number of steps', 1);
+  else if (a === '--port') opts.port = number('a port number', 0);
   else if (a === '--when') opts.when = true;
   else if (a === '--deps') opts.deps = true;
   else if (a === '--json') opts.json = true;
   else if (a === '--quiet' || a === '-q') opts.quiet = true;
-  else if (a === '--help' || a === '-h') { process.stdout.write(HELP); process.exit(0); } else if (a === '--version') { process.stdout.write(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version + '\n'); process.exit(0); } else if (a.startsWith('-')) { process.stderr.write(`because: unknown option ${a}\n\n${HELP}`); process.exit(2); } else break;
+  else if (a === '--help' || a === '-h') { process.stdout.write(HELP); process.exit(0); } else if (a === '--version') { process.stdout.write(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version + '\n'); process.exit(0); } else return -1;
+  return i;
 }
-if (i >= argv.length) { process.stdout.write(HELP); process.exit(argv.length ? 2 : 0); }
+let i = 0;
+for (; i < argv.length && argv[i].startsWith('-'); i++) { const k = option(i); if (k < 0) wrong(`there is no option ${argv[i]}`); i = k; }
+if (i >= argv.length) { if (argv.length) wrong('which program?'); process.stdout.write(HELP); process.exit(0); }
 
 const entry = path.resolve(argv[i]);
 if (!fs.existsSync(entry)) { process.stderr.write(`because: there is no file ${argv[i]}\n`); process.exit(2); }
 if (fs.statSync(entry).isDirectory() || /\.html?$/i.test(entry)) {
+  for (let k = i + 1; k < argv.length; k++) { const l = option(k); if (l < 0) wrong(`there is no option ${argv[k]}`); k = l; }
   const { serve } = await import('../src/node/serve.mjs');
   const dir = fs.statSync(entry).isDirectory();
   const { port } = await serve(dir ? entry : path.dirname(entry), { port: opts.port || 0, deps: opts.deps });

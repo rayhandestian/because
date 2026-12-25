@@ -130,6 +130,8 @@ function builtin(rt, w, r, n, at) {
         return put;
       };
       try { s[name](pat, f); } catch { return null; }
+      // it changed only the first of several
+      if (w.passed && name === 'replace' && (typeof pat === 'string' ? s.split(pat).length > 2 : !pat.global && (s.match(new RegExp(pat.source, pat.flags.replace(/[gy]/g, '') + 'g')) || []).length > 1)) w.passed(r);
       return hit || [self, src + (at - out)];
     }
   }

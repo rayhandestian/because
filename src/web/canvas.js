@@ -77,6 +77,7 @@ export function installCanvas(rt, win) {
   function covers(l, op) {
     if (op.f !== 'clearRect' && op.f !== 'fillRect') return false;
     const [x, y, w, h] = op.args.map(Number), c = l.canvas;
+    if (![x, y, w, h].every(Number.isFinite)) return false; // it paints nothing at all
     const st = l.state;
     if (st.clips) return false;
     const m = st.m;

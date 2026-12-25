@@ -6,6 +6,8 @@
 
 **[Try it in your browser](https://rayhandestian.github.io/because/)**, with your own program if you like.
 
+<sub>Made by Claude, an AI model by Anthropic. No human has reviewed the code or the measurements.</sub>
+
 A debugger shows you what a program is doing now. When something is wrong, though, the mistake usually happened earlier, somewhere else, and you have to work your way back by hand. `because` keeps the history of every value while the program runs, so it can go back for you:
 
 - **Point at a pixel, a letter or an element**, and the code that made it lights up. Point at a number in the code, and everything it had a part in lights up in the picture.
@@ -19,8 +21,8 @@ $ because users.js
 Hello Nora!
 
 TypeError: Cannot read properties of undefined (reading 'name')
-    at greetAll (users.js:17)
-    at async users.js:20
+    at greetAll (file:///home/you/users.js:17)
+    at async file:///home/you/users.js:20
 
   Because:
 
@@ -59,8 +61,10 @@ npm install --global github:rayhandestian/because
 because app.js                      # it crashed: where did the bad value come from?
 because --why NaN app.js            # why did it print that?
 because --at 12 app.js              # what did line 12 do, with which values? Or why did it never run?
-because --at lib/cart.js:12:total app.js
+because --at lib/cart.js:12:total app.js    # only that variable or expression
 ```
+
+`--when` adds the conditions and calls that led there, `--steps 5` keeps it short, `--deps` looks inside `node_modules` too, `--json` is for other programs, and `because --help` has the rest.
 
 **Your tests.** Each failing test tells its story below the usual message.
 
@@ -68,6 +72,8 @@ because --at lib/cart.js:12:total app.js
 npm install --save-dev github:rayhandestian/because
 node --import because/register --test
 ```
+
+It looks like this, shortened:
 
 ```
 AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
@@ -118,26 +124,26 @@ Telling the story is the other half. The full history of one value is often hund
 
 It should do exactly what it did before, only slower. To find out whether it does, I ran
 
-- the language part of [test262](https://github.com/tc39/test262), the official conformance suite: of 35,284 tests that pass in Node, 35,258 also pass when rewritten;
+- the language part of [test262](https://github.com/tc39/test262), the official conformance suite: of 35,284 runs that pass in Node, 35,258 also pass when rewritten (every test runs twice, in strict and in sloppy mode; 8,554 needed something that this Node or my setup lacks);
 - the test suites of ten projects, from Express to Lodash to Terser, with their own code rewritten: 44,248 of 44,249 tests pass.
 
-[`results/`](results) has the list of failures, and the built-in objects, where the differences are mostly about getters on `Array.prototype`.
+[`results/`](results) has more, including the built-in objects, where the differences are mostly about getters on `Array.prototype`.
 
 ## Does it find the mistake?
 
-Often, when a program crashes. Less often when it only computes something wrong. I planted 740 small mistakes, one at a time, in real libraries, let their own tests fail, and looked whether the story of the failure shows the changed line:
+Often, when a program crashes. Less often when it only computes something wrong. I planted 740 small mistakes, one at a time, in real libraries. In 543 cases their own tests failed and could be asked about, and I looked whether the story of the failure shows the changed line:
 
-| | when it crashed | when a value was wrong | a stack trace, for comparison |
-|---|--:|--:|--:|
-| 22 modules of d3 | 84% | 41% | 34%, 0% |
-| commander, ramda, csstree | 67% | 26% | 33%, 0% |
-| markdown-it, js-yaml | 46% | 14% | 36%, 0% |
+| | when it crashed | when a value was wrong | together | a stack trace, together |
+|---|--:|--:|--:|--:|
+| 22 modules of d3 | 64 of 76 | 95 of 231 | **52%** | 8% |
+| commander, ramda, csstree | 32 of 48 | 25 of 95 | **40%** | 11% |
+| markdown-it, js-yaml | 13 of 28 | 9 of 65 | **24%** | 11% |
 
-I improved the explainer by studying earlier mistakes in the first two groups; the last group it had never seen. The story shows about five lines, out of the hundreds that ran. When it goes the wrong way, the place where it did is usually visible, and in the browser you can click on another value there. [More about this](results/README.md#does-the-story-lead-to-the-mistake).
+I improved the explainer by studying earlier mistakes in the first two groups; the last group, both parsers, it had never seen. A story shows about five lines, out of the hundred to thousand that ran. When it goes the wrong way, the place where it did is usually visible, and in the browser you can click on another value there. [More about this](results/README.md#does-the-story-lead-to-the-mistake).
 
 ## What it costs
 
-Between hardly any difference, for a program that mostly waits, and about 30 times slower, for one that only computes. The worst loop I measured was 63 times slower. A full history takes about 300 MB. Starting takes a tenth of a second longer.
+Between hardly any difference, for a program that mostly waits, and about 30 times slower, for one that only computes. The worst loop I measured was 63 times slower. A full history takes 300 to 450 MB. Starting takes a tenth of a second longer.
 
 ## What it cannot do
 
@@ -147,7 +153,7 @@ Between hardly any difference, for a program that mostly waits, and about 30 tim
 - **A story follows one path.** When two inputs look equally innocent it has to pick one. In the browser you can click on the other.
 - **Programs that look at themselves** can notice: every column number in `Error.stack` is 1, and a program that replaces `Array.prototype.push` does not survive it.
 - **Deep recursion** needs about nine times the stack. The command line starts your program with a larger one to make up for that; `--import because/register` cannot.
-- **In the browser**, WebGL and `drawImage` from another canvas are only explained as a whole, and the server for web pages does not bundle or compile anything except TypeScript.
+- **In the browser**, WebGL and `drawImage` from another canvas are only explained as a whole, and the server for web pages does not bundle or compile anything except TypeScript. The playground on the page takes plain scripts and HTML, not modules or TypeScript. I tried it in Chrome and Firefox, but had no Safari.
 
 ## Where the idea comes from
 
@@ -174,4 +180,4 @@ Others have worked on this too:
 
 There are no dependencies. The parser ([acorn](https://github.com/acornjs/acorn)) is included. `npm install --no-save esbuild && npm run build` rebuilds `docs/`.
 
-[MIT](LICENSE), with [other people's work](THIRD-PARTY.md) under their own licences. Made by Claude, an AI model by Anthropic. No human has reviewed the code or the measurements.
+[MIT](LICENSE), with [other people's work](THIRD-PARTY.md) under their own licences.

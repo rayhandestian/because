@@ -37,21 +37,20 @@ export function locate(api, p, from, len) {
     for (let n = lit; n && n !== call; n = n.parent) if (/^(Conditional|Logical)Expression$/.test(n.type) || /Function/.test(n.type)) return false;
     return true;
   };
-  for (let i = 0; i < p.args.length; i++) {
-    const a = p.args[i];
-    const t = typeof a === 'string' ? a : util.inspect(a);
+  for (const { i, a, t, skip, off } of pieces(p.args)) {
+    pos += skip;
     const lo = Math.max(from, pos), hi = Math.min(from + len, pos + t.length);
     if (lo < hi) {
       if (typeof a === 'string') {
         for (let c = lo; c < hi; c++) {
           if (/\s/.test(a[c - pos]) && hi - lo > 1) continue;
-          const o = charOrigin(rt, { row: why.row, inputs: why.inputs, trail: why.trail, sites: rt.sites }, p.ids[i], c - pos);
+          const o = charOrigin(rt, { row: why.row, inputs: why.inputs, trail: why.trail, sites: rt.sites }, p.ids[i], c - pos + off);
           const r = o && why.row(o.row);
           const odd = r ? why.oddness(o.at === undefined ? r.v : undefined === r.v ? undefined : 0) : 0;
           const plain = !r || o.written || (r.fixed && typed(why.siteOf(r).node));
           const score = odd * 10 + (plain ? 0 : 5);
           const part = o ? `${o.row}` : '';
-          if (!best || score > best.score || (score === best.score && score > 0 && part !== best.part)) best = { score, id: p.ids[i], at: c - pos, arg: i, part, plain };
+          if (!best || score > best.score || (score === best.score && score > 0 && part !== best.part)) best = { score, id: p.ids[i], at: c - pos + off, arg: i, part, plain };
         }
       } else if (typeof a === 'object' && a !== null) {
         const hit = within(rt, a, p.text.slice(from, from + len));
@@ -59,9 +58,31 @@ export function locate(api, p, from, len) {
         if (!best || score > best.score) best = { score, id: hit ? hit.id : p.ids[i], arg: i, path: hit && hit.path };
       } else { const score = 6 + why.oddness(a) * 10; if (!best || score >= best.score) best = { score, id: p.ids[i], arg: i, plain: p.ids[i] < 0 && typed(why.siteOf(why.row(p.ids[i])).node) }; }
     }
-    pos += t.length + 1;
+    pos += t.length;
   }
   return best;
+}
+// The arguments in the order in which they were printed: `t` is the text, `a` the value it came from, `skip` the
+// number of characters before it. A text full of %s and %d is taken apart, with the others put in between.
+function pieces(args) {
+  const all = [], text = a => (typeof a === 'string' ? a : util.inspect(a));
+  let next = 0;
+  if (typeof args[0] === 'string' && args.length > 1 && /%[sdifjoOc%]/.test(args[0])) {
+    next = 1;
+    let off = 0;
+    const plain = (from, to) => { if (to > from) all.push({ i: 0, a: args[0].slice(from, to), t: args[0].slice(from, to), skip: 0, off: from }); };
+    for (const m of args[0].matchAll(/%([sdifjoOc%])/g)) {
+      if (m[1] !== '%' && next >= args.length) break;
+      plain(off, m.index); off = m.index + 2;
+      if (m[1] === '%') { all.push({ i: 0, a: '%', t: '%', skip: 0, off: m.index }); continue; }
+      const a = args[next], t = util.format(m[0], a);
+      all.push({ i: next, a: t === a ? a : typeof a === 'string' ? +t : a, t, skip: 0, off: 0 });
+      next++;
+    }
+    plain(off, args[0].length);
+  }
+  for (let i = next; i < args.length; i++) all.push({ i, a: args[i], t: text(args[i]), skip: i ? 1 : 0, off: 0 });
+  return all;
 }
 function within(rt, o, needle, path_ = '', depth = 0, seen = new Set()) {
   if (depth > 6 || seen.has(o)) return null;
@@ -86,22 +107,27 @@ function printed(api, text, opts) {
     const at = p.text.indexOf(text);
     if (at < 0) continue;
     const n = prints.slice(0, i).filter(q => q.text.includes(text)).length;
-    const hit = locate(api, p, at, text.length);
-    const r = why.row(p.row);
-    const s = why.siteOf(r);
-    const call = r.b > 0 ? why.row(r.b) : r;
-    const first = { kind: 'print', title: 'It was printed here', hops: [], marks: [], when: why.when(call), ...why.place(s, s.node) };
-    if (hit) {
-      const args = s.node.arguments || [];
-      const ast = args.length === p.args.length ? args[hit.arg] : null;
-      if (ast) first.marks.push({ start: ast.start, end: ast.end, ast, id: hit.id, text: why.showAt(p.args[hit.arg], p.row, 60), odd: false });
-    }
-    const steps = [first, ...(hit ? why.story(hit.id, { at: hit.at, max: opts.steps, consumer: why.row(p.row) }) : [])];
-    // words that are simply part of the call: what is left to say is why the call was made
-    if (hit && hit.plain) { const f = why.frames(r.k, 1)[0]; if (f && (f.kind === 'if' || f.kind === 'switch')) { const [c] = why.conditionSteps(f); c.title = `It was printed because ${c.title}`; steps.push(c, ...(c.next && !c.next.literal ? why.story(c.next.id, { max: 4 }) : [])); } }
-    return { found: true, title: `Why did it print ${show(text, 80)}?${n ? ` (it did so ${n + 1} times; this is the last)` : ''}`, steps, when: opts.when ? conditions(why, r.k) : [] };
+    return { found: true, title: `Why did it print ${show(text, 80)}?${n ? ` (it did so ${n + 1} times; this is the last)` : ''}`, ...explain(api, p, at, text.length, opts) };
   }
   return { found: false, title: `The program never printed ${show(text, 80)}.${near(prints, text)}`, steps: [] };
+}
+// The story of a part of something that was printed.
+function explain(api, p, at, length, opts) {
+  const { why } = api;
+  const hit = locate(api, p, at, length);
+  const r = why.row(p.row);
+  const s = why.siteOf(r);
+  const call = r.b > 0 ? why.row(r.b) : r;
+  const first = { kind: 'print', title: 'It was printed here', hops: [], marks: [], when: why.when(call), ...why.place(s, s.node) };
+  if (hit) {
+    const args = s.node.arguments || [];
+    const ast = args.length === p.args.length ? args[hit.arg] : null;
+    if (ast) first.marks.push({ start: ast.start, end: ast.end, ast, id: hit.id, text: why.showAt(p.args[hit.arg], p.row, 60), odd: false });
+  }
+  const steps = [first, ...(hit ? why.story(hit.id, { at: hit.at, max: Math.max(1, opts.steps - 1), consumer: why.row(p.row) }) : [])];
+  // words that are simply part of the call: what is left to say is why the call was made
+  if (hit && hit.plain) { const f = why.frames(r.k, 1)[0]; if (f && (f.kind === 'if' || f.kind === 'switch')) { const [c] = why.conditionSteps(f); c.title = `It was printed because ${c.title}`; steps.push(c, ...(c.next && !c.next.literal ? why.story(c.next.id, { max: 4 }) : [])); } }
+  return { steps, when: opts.when ? conditions(why, r.k) : [] };
 }
 function near(prints, text) {
   const l = text.toLowerCase();
@@ -120,7 +146,7 @@ export function conditions(why, k, max = 6) {
 }
 
 function atLine(api, at, opts) {
-  const { why, files, rt } = api;
+  const { why, files, rt, prints } = api;
   const m = /^(?:(.*?\D.*?):)?(\d+)(?::(.*))?$/.exec(at);
   if (!m) return { found: false, title: `because: --at wants a line number, FILE:LINE or LINE:NAME, not ${at}` };
   const line = +m[2];
@@ -134,6 +160,12 @@ function atLine(api, at, opts) {
     if (not === undefined) return { found: false, title: `There is no statement on line ${line} of ${api.name(file)}.` };
     if (not) return { found: true, title: `Why did line ${line} not run?`, steps: not };
     return { found: false, title: m[3] ? `Line ${line} ran, but \`${m[3]}\` is not one of its expressions.` : `Line ${line} ran, but produced no value.` };
+  }
+  // a line that prints: what it printed is more interesting than what `console.log` gives back
+  const p = m[3] ? null : prints.findLast(q => ids.includes(q.row));
+  if (p) {
+    const res = explain(api, p, 0, p.text.length, opts), n = rt.trace.hits[why.row(p.row).site];
+    return { found: true, title: `Line ${line} of ${api.name(file)} ran ${n === 1 ? 'once' : `${n} times`}${n === 1 ? ' and' : '. The last time it'} printed ${show(p.text, 80)}.`, ...res };
   }
   const r = why.row(ids[0]);
   const same = ids.filter(i => rt.trace.site(i) === r.site);
