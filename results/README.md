@@ -54,7 +54,7 @@ Read these with care:
 - When a test fails because a value is wrong, and nothing crashes, a stack trace never shows the mistake, since the code that made it is long finished. There the story had it in 41%, 26% and 14% of the cases.
 - The mistakes were made by a program: a wrong operator, a number that is one too high, a condition turned round, a wrong variable, a misspelt property, a missing return value. People make others.
 - In 83%, 75% and 65% of the cases the mistake was somewhere in the full history of the value. The story shows a few lines of it. In the browser, every value along the way can be clicked to look elsewhere.
-- Of 740 planted mistakes, 169 were not noticed by any test, and 28 could not be used, mostly because the tests no longer ended.
+- Of 740 planted mistakes, 167 were not noticed by any test, and 30 could not be used, mostly because the tests no longer ended. (A record with `dead` in it is one of those.)
 
 The records are in `planted-*.json`: for each mistake its place and kind, the test, and the number of the step that shows it (`step`, -1 if none does).
 
