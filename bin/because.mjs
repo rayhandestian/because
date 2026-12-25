@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { install } from '../src/node/hook.mjs';
-import { answer } from '../src/node/ask.mjs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const HELP = `because: run a JavaScript or TypeScript program, then ask it why
 
@@ -53,18 +52,24 @@ if (fs.statSync(entry).isDirectory() || /\.html?$/i.test(entry)) {
   process.stdout.write(`http://localhost:${port}/${dir ? '' : encodeURIComponent(path.basename(entry))}\n\nOpen this in a browser. Hold Alt and click on anything, or press "Ask why". Ctrl+C stops.\n`);
   await new Promise(() => { /* until it is stopped */ });
 }
-process.argv = [process.argv[0], entry, ...argv.slice(i + 1)];
+// The program gets a process of its own, so that it is the main module there, with the arguments it expects, and with a
+// larger stack: rewritten calls need about nine times as much.
+const flags = [...process.execArgv];
+const kb = stackLimit();
+if (kb) flags.push(`--stack-size=${kb}`);
+flags.push('--require', fileURLToPath(new URL('../src/node/start.cjs', import.meta.url)));
+const child = spawn(process.execPath, [...flags, entry, ...argv.slice(i + 1)], { stdio: 'inherit', env: { ...process.env, BECAUSE_ASK: JSON.stringify({ ...opts, flags: process.execArgv }) } });
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { if (s !== 'SIGINT') child.kill(s); }); // Ctrl+C reaches both by itself
+child.on('error', e => { process.stderr.write(`because: could not start Node: ${e.message}\n`); process.exit(1); });
+child.on('exit', (code, signal) => { if (signal) { process.removeAllListeners(signal); process.kill(process.pid, signal); } else process.exit(code); });
 
-if (opts.quiet) process.stdout.write = (x, e, cb) => { const f = typeof e === 'function' ? e : cb; if (f) f(); return true; };
-const api = install({ deps: opts.deps });
-let asked = false;
-process.on('exit', () => {
-  if (asked || !opts.asks.length) return;
-  asked = true;
-  for (const [f, why] of api.skipped) fs.writeSync(2, `because: could not follow ${api.name({ name: f })}: ${why}\n`);
-  let ok = true;
-  for (const a of opts.asks) { const r = answer(api, a, opts); ok = ok && r.found; writeAll(1, r.text); }
-  if (!ok && !process.exitCode) process.exitCode = 1;
-});
-function writeAll(fd, text) { let b = Buffer.from(text); while (b.length) { try { b = b.subarray(fs.writeSync(fd, b)); } catch (e) { if (e.code !== 'EAGAIN') throw e; } } }
-await import(pathToFileURL(entry).href);
+// How much stack can be used without running into the limit of the operating system, in kB
+function stackLimit() {
+  if (process.platform === 'darwin') return 7000;
+  if (process.platform !== 'linux') return 0;
+  try {
+    const soft = /^Max stack size\s+(\S+)/m.exec(fs.readFileSync('/proc/self/limits', 'utf8'))[1];
+    const all = soft === 'unlimited' ? 64e6 : +soft;
+    return all >= 4e6 ? Math.floor(Math.min(all, 64e6) / 1024) - 700 : 0;
+  } catch { return 0; }
+}

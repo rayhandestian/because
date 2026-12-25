@@ -12,6 +12,42 @@ import { tell } from '../text.js';
 
 const own = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 
+const quietly = f => { const w = process.emitWarning; process.emitWarning = () => { /* TypeScript support is experimental; Node itself does not say so either */ }; try { return f(); } finally { process.emitWarning = w; } };
+
+// Node finds out what a CommonJS file exports by looking at its text, and the rewritten text looks different. So the
+// names are repeated at the end in a line that does nothing.
+function exportsOf(ast) {
+  const names = new Set(), from = new Set();
+  const isExports = n => n.type === 'Identifier' ? n.name === 'exports' : n.type === 'MemberExpression' && !n.computed && n.object.type === 'Identifier' && n.object.name === 'module' && n.property.name === 'exports';
+  const required = n => (n && n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'require' && n.arguments.length === 1 && typeof n.arguments[0].value === 'string' ? n.arguments[0].value : null);
+  const key = k => (k.type === 'Identifier' ? k.name : typeof k.value === 'string' ? k.value : null);
+  const walk = n => {
+    if (n.type === 'AssignmentExpression' && n.operator === '=') {
+      const l = n.left;
+      if (l.type === 'MemberExpression' && isExports(l.object)) { const k = !l.computed ? l.property.name : typeof l.property.value === 'string' ? l.property.value : null; if (k) names.add(k); }
+      if (l.type === 'MemberExpression' && isExports(l)) {
+        const r = n.right;
+        if (required(r)) from.add(required(r));
+        if (r.type === 'ObjectExpression') for (const p of r.properties) {
+          if (p.type === 'SpreadElement') { if (required(p.argument)) from.add(required(p.argument)); continue; }
+          if (p.computed || !key(p.key)) break;
+          names.add(key(p.key));
+          if (p.value.type !== 'Identifier') break;
+        }
+      }
+    } else if (n.type === 'CallExpression') {
+      const c = n.callee, [a, b, d] = n.arguments;
+      if (c.type === 'MemberExpression' && !c.computed && c.property.name === 'defineProperty' && a && isExports(a) && b && typeof b.value === 'string' && d && d.type === 'ObjectExpression') names.add(b.value);
+      const star = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed ? c.property.name : '';
+      if (/^(__exportStar|__export)$/.test(star) && a && required(a)) from.add(required(a));
+    }
+    for (const k in n) { if (k === 'parent' || k === 'loc' || k === 'binding' || k === 'scope') continue; const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') walk(x); } else if (v && typeof v.type === 'string') walk(v); }
+  };
+  walk(ast);
+  if (!names.size && !from.size) return '';
+  return `\n;0&&(module.exports={${[...[...names].map(k => `${JSON.stringify(k)}:a`), ...[...from].map(f => `...require(${JSON.stringify(f)})`)].join(',')}});`;
+}
+
 export function install(opts = {}) {
   if (globalThis._b$) return globalThis[Symbol.for('because')];
   const files = new Map(); // url -> file
@@ -33,7 +69,7 @@ export function install(opts = {}) {
     },
   };
   const rt = createRuntime({ host, maxChunks: opts.maxChunks || 200 });
-  globalThis._b$ = rt.B;
+  Object.defineProperty(globalThis, '_b$', { value: rt.B, configurable: true, writable: true, enumerable: false });
   const why = createWhy(rt);
   const cwd = process.cwd();
   const name = f => { const p = path.relative(cwd, f.name); return p.startsWith('..') ? f.name : p; };
@@ -59,10 +95,15 @@ export function install(opts = {}) {
       let src = r.source === null || r.source === undefined ? fs.readFileSync(p, 'utf8') : typeof r.source === 'string' ? r.source : Buffer.from(r.source).toString('utf8');
       if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
       let format = guess ? 'commonjs' : r.format;
-      if (format.endsWith('-typescript')) { src = module.stripTypeScriptTypes(src); format = format.replace('-typescript', ''); }
+      const typed = src;
+      if (format.endsWith('-typescript')) { src = quietly(() => module.stripTypeScriptTypes(src)); format = format.replace('-typescript', ''); }
       const file = { id: files.size, name: p, url };
       files.set(url, file);
-      try { return { ...r, format: guess ? r.format : format, source: instrument(src, { sites: rt.sites, file, sourceType: format }) }; } catch (e) {
+      try {
+        const source = instrument(src, { sites: rt.sites, file, sourceType: format });
+        if (typed.length === src.length) file.src = typed; // show what was written, types included
+        return { ...r, format: guess ? r.format : format, source: format === 'commonjs' ? source + exportsOf(file.ast) : source };
+      } catch (e) {
         skipped.push([p, e.message]);
         files.delete(url);
         return guess ? r : { ...r, format, source: src };
@@ -88,46 +129,79 @@ export function install(opts = {}) {
 
   // Stack traces: leave our own frames out, and add the story of the error.
   const told = new WeakSet();
-  const storyOf = (e) => {
-    const id = rt.why(e);
+  const storyOf = (e, id = rt.why(e)) => {
     if (!id) return '';
     try {
       const steps = why.errorStory(id);
+      const [only] = steps;
+      if (steps.length === 1 && only.value === e && !only.note && !only.error) return ''; // "it was made where it was thrown": the trace says so already
       return steps.length ? tell(steps, { color, name }) : '';
     } catch (x) { if (process.env.BECAUSE_DEBUG) throw x; return ''; }
   };
-  const chain = e => {
-    if (told.has(e) || opts.quiet) return '';
-    const s = storyOf(e);
+  const chain = (e, id) => {
+    if ((e && told.has(e)) || opts.quiet) return '';
+    const s = storyOf(e, id);
     if (!s) return '';
-    told.add(e);
+    if (e) told.add(e);
     return `\n\n  Because:\n\n${s}\n`;
   };
-  const clean = frames => frames.filter(f => { const n = f.getFileName() || ''; return !n.startsWith(`file://${own}/src/`) && !n.startsWith(`file://${own}/bin/`) && !n.startsWith('node:internal/modules/'); });
-  // the columns of rewritten code would only mislead
-  const here = f => { const n = f.getFileName() || ''; const t = String(f); return files.has(n) || files.has('file://' + n) ? t.replace(/:(\d+):\d+(\)?)$/, ':$1$2') : t; };
-  if (opts.stacks !== false) {
-    Error.stackTraceLimit = Math.max(Error.stackTraceLimit, 30);
-    Error.prepareStackTrace = (e, frames) => {
-      let head;
-      try { head = Error.prototype.toString.call(e); } catch { head = 'Error'; }
-      return head + clean(frames).slice(0, 10).map(f => `\n    at ${here(f)}`).join('') + chain(e);
-    };
-    // Node would point at the line of ours that passed the error on.
-    process.on('uncaughtExceptionMonitor', e => {
-      if (process.listenerCount('uncaughtException') || process.hasUncaughtExceptionCaptureCallback() || !(e instanceof Error) || !rt.why(e)) return;
-      let t; try { t = util.inspect(e); } catch { t = e.stack; }
-      process.stderr.write(`\n${t}\n`);
-      process.exit(process.exitCode || 1);
-    });
-    host.onError = (e) => {
-      // assertion errors write down their stack before we get to see them
-      if (e.code === 'ERR_ASSERTION' && typeof e.stack === 'string' && !told.has(e)) {
-        const s = e.stack.replace(/\n +at [^\n]*\/src\/(runtime|models)\.js[^\n]*/g, '');
-        try { Object.defineProperty(e, 'stack', { value: s + chain(e), configurable: true, writable: true, enumerable: false }); } catch { /* frozen */ }
-      }
-    };
-  }
+  const clean = frames => { const l = hide(frames); return l.length ? l : frames.filter(f => !(f.getFileName() || '').startsWith(`file://${own}/`)); };
+  const hide = frames => frames.filter(f => { const n = f.getFileName() || ''; return !n.startsWith(`file://${own}/src/`) && !n.startsWith(`file://${own}/bin/`) && !n.startsWith('node:internal/modules/'); });
+  // the columns of rewritten code would only mislead, but some programs count on there being one
+  const here = f => { const n = f.getFileName() || ''; const t = String(f); return files.has(n) || files.has('file://' + n) ? t.replace(/:(\d+):\d+(\)?)$/, ':$1:1$2') : t; };
+  Error.stackTraceLimit = Math.max(Error.stackTraceLimit, 30);
+  const written = new WeakMap(); // functions the program puts into Error.prepareStackTrace -> the ones that hide our frames
+  const ownTrace = (e, frames) => {
+    let head;
+    try { head = Error.prototype.toString.call(e); } catch { head = 'Error'; }
+    return head + clean(frames).slice(0, 10).map(f => `\n    at ${here(f)}`).join('') + (opts.stacks === false ? '' : chain(e));
+  };
+  let current = ownTrace;
+  Object.defineProperty(Error, 'prepareStackTrace', {
+    configurable: true, enumerable: true,
+    get: () => current,
+    set(f) {
+      if (typeof f !== 'function' || f === ownTrace) { current = ownTrace; return; }
+      if (!written.has(f)) { const g = (e, frames) => f(e, clean(frames).slice(0, 10)); written.set(f, g); written.set(g, g); }
+      current = written.get(f);
+    },
+  });
+  // Node would point at the line of ours that passed the error on.
+  process.on('uncaughtExceptionMonitor', e => {
+    if (process.listenerCount('uncaughtException') || process.hasUncaughtExceptionCaptureCallback()) return;
+    const known = rt.why(e);
+    let t;
+    if (e instanceof Error) {
+      const st = String(e.stack);
+      const m = /^(file:\/\/[^\n]+|\/[^\n]+):(\d+)\n([^\n]*)\n/.exec(st); // Node has written the line of code above it: show the original one
+      if (m && !known) { const f = files.get(m[1]) || files.get('file://' + m[1]); if (f) { const line = f.src.split('\n')[m[2] - 1] ?? ''; try { e.stack = st.replace(m[0], `${m[1]}:${m[2]}\n${line}\n`).replace(/\n *\^+ *(?=\n)/, ''); } catch { /* frozen */ } } return; }
+      if (e.name === 'SyntaxError' && !known) return;
+      try { t = util.inspect(e); } catch { t = st; }
+      t = t.replace(/(\.[cm]?[jt]s:\d+):1(?=\)?$)/gm, '$1');
+      if (opts.stacks === false && known && !told.has(e)) t += chain(e);
+    } else {
+      if (!known) return;
+      let s; try { s = util.inspect(e); } catch { s = 'something'; }
+      t = `Uncaught ${s}${chain(null, known)}`;
+    }
+    process.stderr.write(`\n${t}\n`);
+    process.exitCode = undefined;
+    process.exit(1);
+  });
+  host.onError = (e, r) => {
+    if (e.code !== 'ERR_ASSERTION') return;
+    // `assert(x)` quotes the code it was called from, and that was ours
+    if (/^The expression evaluated to a falsy value:/.test(e.message)) {
+      const s = rt.sites[rt.trace.site(r)], m = `The expression evaluated to a falsy value:\n\n  ${s.file.src.slice(s.node.start, s.node.end)}\n`;
+      const was = e.message;
+      try { const st = e.stack; e.message = m; e.stack = st.replace(was, m); } catch { /* frozen */ }
+    }
+    // assertion errors write down their stack before we get to see them
+    if (typeof e.stack === 'string' && !told.has(e)) {
+      const s = e.stack.replace(/\n +at [^\n]*\/src\/(runtime|models)\.js[^\n]*/g, '');
+      try { Object.defineProperty(e, 'stack', { value: opts.stacks === false ? s : s + chain(e), configurable: true, writable: true, enumerable: false }); } catch { /* frozen */ }
+    }
+  };
 
   // node:test shows the message of a failed test, but only parts of its stack
   const T = process.getBuiltinModule?.('node:test');

@@ -11,8 +11,18 @@ const BITS = 15;
 export const SIZE = 1 << BITS;
 const MASK = SIZE - 1;
 
+// Large lists and buffers are held by a handle, so that many entries can let go of them at once.
+class Handle { constructor(v, size) { this.v = v; this.size = size; } }
+/** What is left of a value that was let go to save memory. */
+export class Gone { constructor(text) { this.text = text; } }
+
 export class Trace {
-  constructor({ maxChunks = 160, keepFirst = 6, keepPerSite = 6 } = {}) {
+  constructor({ maxChunks = 160, keepFirst = 6, keepPerSite = 6, maxWeight = 4e8 } = {}) {
+    this.maxWeight = maxWeight;
+    this.weight = 0;
+    this.heavy = null; // object -> its handle, once there is something heavy
+    this.queue = [];
+    this.letGo = 0;
     this.maxChunks = maxChunks;
     this.keepFirst = keepFirst;
     this.keepPerSite = keepPerSite;
@@ -40,6 +50,24 @@ export class Trace {
     c.X = [0];
     this.chunks.push(c);
     this.cur = c;
+  }
+
+  // `v` is new and takes about `size` bytes. When all of them together take too much, the oldest are let go.
+  weigh(v, size, text) {
+    if (this.heavy === null) this.heavy = new WeakMap();
+    if (this.heavy.has(v)) return;
+    const h = new Handle(v, size);
+    h.text = text;
+    this.heavy.set(v, h);
+    this.queue.push(h);
+    this.weight += size;
+    while (this.weight > this.maxWeight && this.letGo < this.queue.length - 1) {
+      const q = this.queue[this.letGo];
+      this.queue[this.letGo++] = null;
+      this.weight -= q.size;
+      q.v = new Gone(q.text);
+    }
+    if (this.letGo > 10000) { this.queue.splice(0, this.letGo); this.letGo = 0; }
   }
 
   drop() {
@@ -79,7 +107,7 @@ export class Trace {
     const x = c.C[j];
     return {
       id, site: c.S[j], k: c.K[j], a: c.A[j], b: c.B[j], c: x,
-      v: c.T[j] ? c.R[c.N[j]] : c.N[j],
+      v: c.T[j] === 2 ? c.R[c.N[j]].v : c.T[j] ? c.R[c.N[j]] : c.N[j], // 2: held by a handle
       // rows that need more than three pointers keep a list
       get x() { const n = c.X && x > 0 && x < c.X.length ? c.X[x] : 0; return n ? c.X.slice(x + 1, x + 1 + n) : []; },
     };
@@ -88,13 +116,14 @@ export class Trace {
     const c = this.chunks[id >> BITS];
     if (!c) { const r = this.saved.get(id); return r ? r.v : undefined; }
     const j = id & MASK;
-    return c.T[j] ? c.R[c.N[j]] : c.N[j];
+    return c.T[j] === 2 ? c.R[c.N[j]].v : c.T[j] ? c.R[c.N[j]] : c.N[j];
   }
   // An object under construction is not known yet when its row is written.
   complete(id, v) {
     const c = this.chunks[id >> BITS], j = id & MASK;
     if (!c) return;
-    c.T[j] = 1; c.N[j] = c.R.length; c.R.push(v);
+    const h = this.heavy !== null && typeof v === 'object' && v !== null ? this.heavy.get(v) : undefined;
+    c.T[j] = h ? 2 : 1; c.N[j] = c.R.length; c.R.push(h || v);
   }
   site(id) {
     const c = this.chunks[id >> BITS];

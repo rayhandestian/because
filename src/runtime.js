@@ -88,7 +88,10 @@ export function createRuntime(options = {}) {
     trace.n = id + 1;
     S[j] = site; K[j] = B.k; A[j] = a; BB[j] = b; C[j] = c;
     if (typeof v === 'number') N[j] = v;
-    else { T[j] = 1; N[j] = R.length; R.push(v); }
+    else {
+      const h = trace.heavy !== null && typeof v === 'object' && v !== null ? trace.heavy.get(v) : undefined;
+      T[j] = h ? 2 : 1; N[j] = R.length; R.push(h || v);
+    }
     trace.hits[site]++;
     return id;
   }
@@ -101,6 +104,11 @@ export function createRuntime(options = {}) {
     return node(site, a, b, x, v);
   }
 
+  // Is this something large? Then the table may have to let go of it one day.
+  function weigh(v) {
+    if (typeof v !== 'object' || v === null || proxies.has(v)) return;
+    if (isArray(v)) { if (v.length >= 1000) trace.weigh(v, v.length * 24, `a list of ${v.length} items, no longer kept`); } else if (ArrayBuffer.isView(v)) { if (v.byteLength >= 16384) trace.weigh(v, v.byteLength, `${v.constructor ? v.constructor.name : 'a buffer'} of ${v.byteLength} bytes, no longer kept`); }
+  }
   function shadowOf(o) {
     let sh = shadows.get(o);
     if (sh === undefined) {
@@ -282,6 +290,7 @@ export function createRuntime(options = {}) {
     const back = calls !== c0 ? B.t : 0; // what the last callback returned
     const list = cat(ti, ids);
     if (back) list.push(back);
+    weigh(r);
     const id = B.t = nodeX(s + 1, 0, fi > 0 ? -1 : 0, list, r);
     if (!pure.has(f)) touch(id, th, args);
     if (host.called && typeof th === 'object' && th !== null) { const sh = shadowOf(th); if (sh.kind !== null) host.called(sh, f, th, args, ids, id, r); }
@@ -359,9 +368,10 @@ export function createRuntime(options = {}) {
       B.k = k0;
       throw inf ? e : blame(e, s, 'native', 0, cat(0, ids));
     } finally { B.k = k0; B.pend = null; B.deep = d; }
+    weigh(r);
     trace.complete(c, r);
     B.t = node(s + 1, 0, c, 0, r);
-    const sh = (inf && isObj(r)) || r instanceof Map || r instanceof Set || r instanceof Date ? shadowOf(r) : shadows.get(r);
+    const sh = !proxies.has(r) && ((inf && isObj(r)) || r instanceof Map || r instanceof Set || r instanceof Date || r instanceof Error) ? shadowOf(r) : shadows.get(r);
     if (sh) sh.origin = B.t;
     return r;
   }
@@ -658,6 +668,7 @@ export function createRuntime(options = {}) {
         sh.set(key, p.psid && id >= 0 ? node(p.psid, id, 0, 0, o[key]) : id);
       }
       shadows.set(o, sh);
+      if (mix) { const n = Object.keys(o).length; if (n >= 500) trace.weigh(o, n * 80, `an object with ${n} properties, no longer kept`); }
       B.t = mix ? nodeX(s, 0, 0, mix, o) : node(s, 0, 0, 0, o);
       sh.origin = B.t;
       return o;
@@ -669,6 +680,7 @@ export function createRuntime(options = {}) {
         if (els.includes(null)) { let j = 0; for (let i = 0; i < els.length && els[i]?.type !== 'SpreadElement'; i++) if (els[i]) sh.ids[i] = t[j++]; } else sh.ids = t.slice();
       }
       shadows.set(a, sh);
+      weigh(a);
       B.t = node(s, 0, 0, 0, a);
       sh.origin = B.t;
       return a;
@@ -684,6 +696,7 @@ export function createRuntime(options = {}) {
     },
     F(s, f) { fnInfo.set(f, info(s)); return f; },
     nm(f, t) { const k = t[t.length - 1].key; return B.nm2(f, typeof k === 'symbol' ? (k.description === undefined ? '' : `[${k.description}]`) : String(k)); },
+    nf(f, k) { return B.nm2(f, typeof k === 'symbol' ? (k.description === undefined ? '' : `[${k.description}]`) : String(k)); },
     nm2(f, name) {
       const d = Object.getOwnPropertyDescriptor(f, 'name');
       if (!d || (d.configurable && 'value' in d && typeof d.value === 'string')) Object.defineProperty(f, 'name', { value: name, configurable: true, enumerable: false, writable: false });
@@ -799,6 +812,7 @@ export function createRuntime(options = {}) {
     },
     pa(a, i, s, v) {
       if (dflt[s] !== undefined) { const id = dflt[s]; dflt[s] = undefined; dfltV[s] = undefined; return node(s, id, 0, 0, v); }
+      if (a === NOARGS) weigh(v);
       if (a === NOARGS) return v === undefined ? -s : node(s, 0, B.k, 0, v);
       if (i >= a.length) return -s;
       const id = a[i];
@@ -841,14 +855,18 @@ export function createRuntime(options = {}) {
     wv() { return B.cv; },
     w2(w, v) {
       B.k = w.k; B.pend = null;
-      let c = w.cell, id = 0;
-      for (let n = 0; c && n < 50; n++) { id = c.id || id; c = c.via; }
-      B.t = node(w.s, id || w.i, w.i, 0, v);
+      B.t = node(w.s, brought(w.cell, v) || w.i, w.i, 0, v);
       return v;
     },
     y2(w, v) { B.k = w.k; B.pend = null; B.t = node(w.s, B.sent, w.i, 0, v); B.sent = 0; return v; },
   };
 
+  // The id of what a promise brought, following it through the promises it was resolved with.
+  function brought(c, v) {
+    let id = 0;
+    for (let n = 0; c && n < 50; n++) { id = c.id || id; if (c.fill && isArray(v)) { c.fill(v); c.fill = null; } c = c.via; }
+    return id;
+  }
   // `to` has just received copies of properties of `from`
   function copyIds(sh, from, to) {
     if (!isObj(from) || proxies.has(from)) return;
@@ -904,10 +922,12 @@ export function createRuntime(options = {}) {
   // The row that explains a caught or uncaught error.
   function why(e) {
     if (isObj(e)) {
-      const id = errRows.get(e);
+      let id = errRows.get(e);
       if (id) return id;
       const x = B.expect;
       if (x && e instanceof TypeError && (x.what === 'native' || /iterable|iterator|destructure|undefined|null/.test(e.message))) { const k = B.k; B.k = x.k; blame(e, x.s, x.what, x.id); B.k = k; B.expect = null; return errRows.get(e) || 0; }
+      // made, but never thrown: `reject(new Error('timed out'))`
+      if (e instanceof Error && shadows.get(e)) { id = shadows.get(e).origin; if (id) return id; }
       return 0;
     }
     return B.thrown && same(B.thrown.v, e) ? B.thrown.id : 0;
@@ -922,7 +942,7 @@ export function createRuntime(options = {}) {
   if (!host.stored) host.stored = () => {};
 
   const rt = {
-    B, sites, proxies, copyIds, cat, trace, shadows, fnInfo, cells, genObjs, iterators, models, pure, host, globals, reg, faults, errRows, blame, entered, STOP, modules,
+    B, brought, weigh, sites, proxies, copyIds, cat, trace, shadows, fnInfo, cells, genObjs, iterators, models, pure, host, globals, reg, faults, errRows, blame, entered, STOP, modules,
     node, nodeX, shadowOf, valueOf, staticValue, lookup, native, invoke, callAny, callback, touch, why, info, same, isObj, make, stored,
     startJob() { B.k = 0; B.deep = 0; B.pend = null; },
   };

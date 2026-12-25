@@ -1,5 +1,7 @@
 // Values in a few characters.
 
+import { Gone } from './trace.js';
+
 export const UNSEEN = Symbol('not known'); // stands in for a value that can no longer be told
 
 export function show(v, max = 40) {
@@ -14,6 +16,7 @@ export function show(v, max = 40) {
     case 'function': return nameOf(v) ? `${isClass(v) ? 'class ' : ''}${nameOf(v)}${isClass(v) ? '' : '()'}` : 'a function';
   }
   if (v === null) return 'null';
+  if (v instanceof Gone) return v.text;
   try { return showObject(v, max); } catch { return 'an object'; }
 }
 const nameOf = f => { try { return typeof f.name === 'string' ? f.name : ''; } catch { return ''; } };

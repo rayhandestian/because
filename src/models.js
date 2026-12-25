@@ -14,7 +14,7 @@ export function installModels(rt) {
 
   const model = (f, m) => { if (typeof f === 'function') models.set(f, m); };
   // a result row; `a` is where the value itself came from, if one place can be named
-  const res = (s, ti, ids, v, a = 0) => { B.t = nodeX(s + 1, a, 0, cat(ti, ids), v); return v; };
+  const res = (s, ti, ids, v, a = 0) => { if (typeof v === 'object') rt.weigh(v); B.t = nodeX(s + 1, a, 0, cat(ti, ids), v); return v; };
   const run = (s, f, o, args, ti, ids) => {
     const k0 = B.k, d = B.deep;
     B.pend = null; B.deep = d + 1;
@@ -24,12 +24,12 @@ export function installModels(rt) {
   // ids of an array, as long as the array itself
   function idsOf(a) {
     const sh = shadowOf(a);
-    if (sh.touch) { for (let i = 0; i < a.length; i++) if (Object.prototype.hasOwnProperty.call(a, i)) sh.ids[i] = lookup(a, i, a[i]); }
+    if (sh.touch) { for (let i = 0; i < a.length; i++) if (Object.prototype.hasOwnProperty.call(a, i)) sh.ids[i] = lookup(a, i, a[i]); sh.touch = 0; }
     if (sh.ids.length > a.length) sh.ids.length = a.length;
     if (a.length < 100000) while (sh.ids.length < a.length) sh.ids.push(0); else sh.ids.length = a.length;
     return sh.ids;
   }
-  const real = o => isArray(o);
+  const real = o => isArray(o) && !proxies.has(o);
   // positions given as objects would be converted twice, once for the array and once for its ids
   const plainIndices = (name, args) => { for (let i = name === 'fill' ? 1 : 0; i < args.length && i < 3; i++) if (args[i] !== undefined && typeof args[i] !== 'number' && !(name === 'splice' && i > 1)) return false; return true; };
 
@@ -76,7 +76,7 @@ export function installModels(rt) {
   builder('slice', (xs, args) => xs.slice(...args));
   builder('concat', (xs, args, ids) => {
     const out = xs.slice();
-    args.forEach((a, i) => { if (isArray(a)) out.push(...idsOf(a)); else out.push(ids[i]); });
+    args.forEach((a, i) => { if (isArray(a)) for (const q of idsOf(a)) out.push(q); else out.push(ids[i]); });
     return out;
   });
   builder('toReversed', xs => xs.slice().reverse());
@@ -129,7 +129,7 @@ export function installModels(rt) {
   });
   looper('flatMap', (o, r, got) => {
     const out = [];
-    for (const [id, v] of got) if (isArray(v)) out.push(...idsOf(v)); else out.push(id);
+    for (const [id, v] of got) if (isArray(v)) for (const q of idsOf(v)) out.push(q); else out.push(id);
     const sh = shadowOf(r); for (let i = 0; i < r.length; i++) sh.ids[i] = out[i] || 0;
   });
   for (const n of ['find', 'findLast']) looper(n, (o, r, got) => { const g = got[got.length - 1]; return g && g[1] ? idsOf(o)[g[2]] : 0; });
@@ -227,13 +227,13 @@ export function installModels(rt) {
     const sh = shadowOf(t);
     src.forEach((x, i) => {
       if (!isObj(x)) return;
-      for (const k of Object.keys(x)) { const v = x[k]; if (!rt.same(v, t[k])) continue; const id = node(s + 2, lookup(x, k, v) || ids[i + 1], ids[0], 0, v); sh.set(k, id); if (sh.kind !== null) rt.host.stored(sh, t, k, v, id); }
+      for (const k of Object.keys(x)) { const d = Object.getOwnPropertyDescriptor(x, k), e = Object.getOwnPropertyDescriptor(t, k); if (!e || !('value' in e)) continue; const v = e.value; if (d && 'value' in d && !rt.same(d.value, v)) continue; const id = node(s + 2, lookup(x, k, v) || ids[i + 1], ids[0], 0, v); sh.set(k, id); if (sh.kind !== null) rt.host.stored(sh, t, k, v, id); }
     });
     return res(s, io, ids, r, ids[0]);
   });
   model(Object.keys, (s, f, o, io, args, ids) => {
     const r = run(s, f, o, args, io, ids);
-    if (isObj(args[0]) && !proxies.has(args[0])) { const sh = shadowOf(r); r.forEach((k, i) => { sh.ids[i] = isArray(args[0]) ? 0 : lookup(args[0], k, args[0][k]) && ids[0]; }); }
+    if (isObj(args[0]) && !proxies.has(args[0])) { const sh = shadowOf(r); r.forEach((k, i) => { const from = shadows.get(args[0]); sh.ids[i] = !isArray(args[0]) && from && from.get(k) ? ids[0] : 0; }); }
     return res(s, io, ids, r);
   });
   model(Object.values, (s, f, o, io, args, ids) => {
@@ -257,12 +257,14 @@ export function installModels(rt) {
   model(Object.defineProperty, (s, f, o, io, args, ids) => {
     const [t, k, d] = args;
     const r = run(s, f, o, args, io, ids);
-    if (isObj(t) && isObj(d) && 'value' in d) shadowOf(t).set(typeof k === 'symbol' ? k : String(k), node(s + 2, lookup(d, 'value', d.value) || ids[2], ids[0], 0, d.value));
+    const e = isObj(t) && !proxies.has(t) && isObj(d) && typeof k !== 'object' ? Object.getOwnPropertyDescriptor(t, k) : null;
+    if (e && 'value' in e) shadowOf(t).set(typeof k === 'symbol' ? k : String(k), node(s + 2, lookup(d, 'value', e.value) || ids[2], ids[0], 0, e.value));
     return res(s, io, ids, r, ids[0]);
   });
 
   // ---- Map, Set ----------------------------------------------------------------------------------------------------
-  const mapOf = o => { const sh = shadowOf(o); return sh.map || (sh.map = new SafeMap()); };
+  const weak = o => o instanceof WeakMap || (typeof WeakSet !== 'undefined' && o instanceof WeakSet);
+  const mapOf = o => { const sh = shadowOf(o); return sh.map || (sh.map = weak(o) ? new SafeWeakMap() : new SafeMap()); };
   const collection = (C, f) => { for (const [name, m] of Object.entries(f)) model(C.prototype[name], m); };
   const isMap = o => o instanceof Map || o instanceof WeakMap;
   const get = (s, f, o, io, args, ids) => {
@@ -276,7 +278,7 @@ export function installModels(rt) {
     const r = run(s, f, o, args, io, ids);
     const id = node(s + 2, ids[1] || 0, io, 0, args[1]);
     mapOf(o).set(args[0], id);
-    const sh = shadows.get(o); (sh.keys || (sh.keys = new SafeMap())).set(args[0], ids[0]);
+    const sh = shadows.get(o); if (!weak(o)) (sh.keys || (sh.keys = new SafeMap())).set(args[0], ids[0]);
     sh.len = id;
     return res(s, io, ids, r, io);
   };
@@ -321,12 +323,16 @@ export function installModels(rt) {
   const mapIter = kind => (o, io) => {
     const sh = shadows.get(o);
     if (!sh || !sh.map) return null;
+    let keys = null, at = 0; // asked for one after the other
     return (i, x) => {
       if (kind === 'entries') return itemOf(sh, o, x) || io;
       if (kind === 'keys') return (sh.keys && sh.keys.get(x)) || sh.map.get(x) || io;
       if (!(o instanceof Map)) return sh.map.get(x) || io;
-      let n = 0; for (const k of o.keys()) if (n++ === i) return sh.map.get(k) || io;
-      return io;
+      if (!keys || i < at) { keys = o.keys(); at = 0; }
+      for (; at < i; at++) keys.next();
+      at++;
+      const { value, done } = keys.next();
+      return done ? io : sh.map.get(value) || io;
     };
   };
   for (const n of ['entries', 'values', 'keys']) iter(Map.prototype, n, mapIter(n));
@@ -377,10 +383,10 @@ export function installModels(rt) {
   // ---- promises and generators -------------------------------------------------------------------------------------
   const PP = Promise.prototype;
   const settle = (cell, id, v) => { cell.id = id; const c = isObj(v) ? cells.get(v) : undefined; if (c) cell.via = c; };
-  const known = p => { let c = cells.get(p), id = 0; for (let n = 0; c && n < 50; n++) { id = c.id || id; c = c.via; } return id; };
+  const known = (p, v) => rt.brought(cells.get(p), v);
   model(PP.then, (s, f, o, io, args, ids) => {
     const cell = { id: 0 };
-    const wrap = (cb, bad) => callback(s, cb, () => [(bad ? 0 : known(o)) || io], (id, r) => settle(cell, id, r));
+    const wrap = (cb, bad) => callback(s, cb, a => [(bad ? 0 : known(o, a[0])) || io], (id, r) => settle(cell, id, r));
     const r = run(s, f, o, [wrap(args[0]), wrap(args[1], true)], io, ids);
     if (typeof args[0] !== 'function') cell.via = cells.get(o);
     cells.set(r, cell);
@@ -405,8 +411,8 @@ export function installModels(rt) {
     const r = run(s, f, o, args, io, ids);
     if (!isArray(list)) return res(s, io, ids, r);
     const items = list.map((p, i) => [p, lookup(list, i, p)]);
-    // fill in the ids of the array of results as soon as it exists
-    try { PP.then.call(r, out => { if (isArray(out)) { const sh = shadowOf(out); items.forEach(([p, id], i) => { sh.ids[i] = known(p) || id || 0; }); } }, () => {}); } catch { /* somebody else's idea of a promise */ }
+    // whoever waits for the list of results gives its items their ids; to wait for it here would hide a failure
+    cells.set(r, { id: 0, fill: out => { const sh = shadowOf(out); items.forEach(([p, id], i) => { sh.ids[i] = known(p, out[i]) || id || 0; }); } });
     return res(s, io, ids, r);
   });
   const Gen = Object.getPrototypeOf(Object.getPrototypeOf((function* () { /* */ })()));
@@ -424,6 +430,7 @@ export function installModels(rt) {
     const m = (s, f, o, io, args, ids) => native(s, f, o, io, args, ids);
     m.make = (s, C, args) => { const r = Reflect.construct(C, args); proxies.add(r); return r; };
     models.set(Proxy, m);
+    model(Proxy.revocable, (s, f, o, io, args, ids) => { const r = native(s, f, o, io, args, ids); proxies.add(r.proxy); return r; });
   }
 
   // ---- things that change nothing ----------------------------------------------------------------------------------

@@ -227,7 +227,7 @@ class Writer {
       }
       case 'ClassExpression': {
         const s = this.fnSite(node);
-        return [`${this.B}.C(${s},(${this.klass(node, name)}))`, '-' + s];
+        return [`${this.B}.C(${s},(${this.klass(node, name)}))`, '-' + s]; // the parent, if it has to be worked out first, comes with it
       }
       case 'ParenthesizedExpression': return this.V(node.expression, name);
     }
@@ -788,7 +788,7 @@ class Writer {
   pSite(p, i) { const s = this.site('PARAM', p, { name: p.name, index: i }); if (p.binding) p.binding.sid = s; return s; }
   param(p, id) { return `var ${p.name}${this.sfx}=${id};`; }
 
-  klass(node, name) {
+  klass(node, name, declared) {
     const { B } = this;
     const s = this.fnSite(node);
     // Inside a derived constructor we need a name for the class itself.
@@ -799,7 +799,13 @@ class Writer {
     const strict = outer.strict;
     outer.strict = true;
     let sup = '';
-    if (node.superClass) sup = ` extends (${this.E(node.superClass)})`;
+    let parent = '';
+    if (node.superClass && /^(Identifier|MemberExpression)$/.test(node.superClass.type) && !(node.id && this.raw(node.superClass).includes(node.id.name))) {
+      // `console.log(User)` reads the text of the class, and is confused by parentheses there
+      const t = this.temp();
+      parent = `${t}=${this.E(node.superClass)}${declared ? ';' : ','}`;
+      sup = ` extends ${t}`;
+    } else if (node.superClass) sup = ` extends (${this.E(node.superClass)})`;
     let out = `class ${node.id ? node.id.name : ''}${sup}{`;
     for (const m of node.body.body) {
       out += NL(m.loc.start.line);
@@ -825,7 +831,7 @@ class Writer {
     out += '}';
     outer.strict = strict;
     if (!node.id && name !== undefined) out = named(out, name);
-    return wrap ? `${wrap}=${out}` : out;
+    return parent + (wrap ? `${wrap}=${out}` : out);
   }
   field(m, s, name) {
     const { B } = this;
@@ -833,7 +839,8 @@ class Writer {
     this.ctx = ctx;
     const n = !m.computed && m.key.type !== 'PrivateIdentifier' ? keyName(m.key) : m.key.type === 'PrivateIdentifier' ? '#' + m.key.name : undefined;
     const [v, i] = m.value ? this.V(m.value, n) : ['undefined', '-' + s];
-    let code = `${B}.fd(${s},this,${name},${v},${i})`;
+    const anon = m.computed && m.value && /^(ArrowFunction|Function|Class)Expression$/.test(m.value.type) && !m.value.id;
+    let code = `${B}.fd(${s},this,${name},${anon ? `${B}.nf(${v},${name})` : v},${i})`;
     if (ctx.temps.length) code = `(()=>{let ${ctx.temps.join(',')};return(${code})})()`;
     this.ctx = ctx.parent;
     return code;
@@ -983,7 +990,7 @@ class Writer {
       case 'ClassDeclaration': {
         const b = node.id.binding;
         const extra = this.isStatic(b) ? '' : `let ${b.name}${this.sfx}=-${this.fnSite(node)};`;
-        return `${nl}${this.klass(node)}${extra}${B}.C(${this.fnSite(node)},${node.id.name});`;
+        return `${nl}${this.klass(node, undefined, true)}${extra}${B}.C(${this.fnSite(node)},${node.id.name});`;
       }
       case 'ReturnStatement': {
         const s = this.site('RETURN', node);
