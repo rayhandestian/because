@@ -1364,6 +1364,10 @@ export function createWhy(rt) {
     if (!f && r && !r.fixed && siteOf(r).type === 'LOOP') { // stopped from outside, in a loop that did not end
       const [st] = conditionSteps({ id, kind: 'loop' });
       st.title = `after ${r.b.toLocaleString('en')} rounds, \`${brief(siteOf(r), siteOf(r).test || siteOf(r).node, 40)}\` was still true`;
+      const loop = siteOf(r).node, names = new Map();
+      let simple = !!loop.test;
+      if (simple) walkAst(loop.test, m => { if (/^(Call|Member|Update|Assignment|New|Await)Expression$/.test(m.type)) simple = false; else if (m.type === 'Identifier') { if (m.binding) names.set(m.name, m.binding); else simple = false; } return simple; });
+      if (simple && names.size && [...names.values()].every(b => !(b.writeNodes || []).some(w => inside(w, loop)))) st.note = `Nothing in the loop changes ${[...names.keys()].map(k => `\`${k}\``).join(' or ')}.`;
       return [st, ...(st.next && !st.next.literal ? story(st.next.id, { ...opts, max: 5 }) : [])];
     }
     if (!f || !r) {
