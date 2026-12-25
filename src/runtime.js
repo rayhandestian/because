@@ -199,6 +199,7 @@ export function createRuntime(options = {}) {
     try { r = apply(f, th, args); } catch (e) { B.k = k0; throw blame(e, s, 'native', 0, cat(ti, ids)); } finally { B.k = k0; B.deep = d; }
     const id = B.t = nodeX(s + 1, 0, fi > 0 ? -1 : 0, cat(ti, ids), r);
     if (!pure.has(f)) touch(id, th, args);
+    if (host.called && typeof th === 'object' && th !== null) { const sh = shadowOf(th); if (sh.kind !== null) host.called(sh, f, th, args, ids, id, r); }
     return r;
   }
   function touch(id, th, args) {
@@ -689,7 +690,10 @@ export function createRuntime(options = {}) {
     pa(a, i, s, v) {
       if (dflt[s] !== undefined) { const id = dflt[s]; dflt[s] = undefined; dfltV[s] = undefined; return node(s, id, 0, 0, v); }
       if (a === NOARGS) return v === undefined ? -s : node(s, 0, B.k, 0, v);
-      return i < a.length ? a[i] || node(s, 0, 0, 0, v) : -s;
+      if (i >= a.length) return -s;
+      const id = a[i];
+      // what was handed over may be known only as part of something bigger
+      return id && same(valueOf(id), v) ? id : node(s, 0, id || 0, 0, v);
     },
     ra(a, i, s, r) {
       const sh = shadowOf(r);

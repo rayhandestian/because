@@ -46,6 +46,8 @@ function showObject(o, max) {
   if (typeof Node !== 'undefined' && o instanceof Node && o.nodeName) return o.nodeType === 1 ? `<${o.nodeName.toLowerCase()}${o.id ? ` id="${o.id}"` : ''}>` : c; // eslint-disable-line no-undef
   if (ArrayBuffer.isView(o) && 'length' in o) return `${c}(${o.length})`;
   const keys = Object.keys(o);
+  if (!keys.length && /^Canvas(Gradient|Pattern)$/.test(c)) return `a ${c.slice(6).toLowerCase()}`;
+  if (!keys.length && c && c !== 'Object') return `${/^[AEIOU]/.test(c) ? 'an' : 'a'} ${c}`;
   const parts = [];
   let len = 4;
   for (const k of keys) {

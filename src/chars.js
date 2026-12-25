@@ -1,7 +1,8 @@
 // Which part of a text came from where? Given character number `at` of the text in row `id`, find the row that
-// supplied that very character, and its position there.
+// supplied that very character, and its position there. `shallow` goes back through texts that were put together, but
+// stops at one that was cut out of a longer text.
 
-export function charOrigin(rt, w, id, at) {
+export function charOrigin(rt, w, id, at, shallow = false) {
   const { valueOf } = rt;
   // the answer names the row as it was handed over (`id`), and where the trail from there ends (`row`)
   for (let step = 0; step < 5000; step++) {
@@ -25,9 +26,9 @@ export function charOrigin(rt, w, id, at) {
     } else if (s.type === 'BIN' && /^\+=?$/.test(n.operator)) {
       const left = textOf(valueOf(r.a)).length;
       next = at < left ? [r.a, at] : [r.b, at - left];
-    } else if (s.type === 'RES' && n.callee) next = builtin(rt, w, r, n, at);
+    } else if (s.type === 'RES' && n.callee) { if (!(shallow && CUTS.has(n.callee.property && n.callee.property.name))) next = builtin(rt, w, r, n, at); } else if (shallow) next = null;
     else if (s.type === 'GET' && r.b) next = piece(w, valueOf, r, at);
-    else if (s.type === 'ITEM' && r.b) next = piece(w, valueOf, r, at, true);
+    else if ((s.type === 'ITEM' || s.type === 'PARAM') && r.b) next = piece(w, valueOf, r, at, true);
     if (!next || !next[0]) return { id, at, row: r.id };
     const src = valueOf(next[0]);
     if (typeof src !== 'string') { const z = w.trail(next[0]).row; return { id: next[0], at: undefined, row: z ? z.id : 0 }; }
@@ -35,6 +36,8 @@ export function charOrigin(rt, w, id, at) {
   }
   return { id, at, row: 0 };
 }
+
+const CUTS = new Set(['slice', 'substring', 'substr', 'charAt', 'at', 'split', 'match']);
 
 export function textOf(v) { try { return typeof v === 'string' ? v : String(v); } catch { return ''; } }
 

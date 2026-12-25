@@ -1,0 +1,43 @@
+<!doctype html>
+<title>Orders</title>
+<style>
+  body { font: 17px/1.5 system-ui, sans-serif; margin: 0; background: #eef1f6; color: #23304a; }
+  main { max-width: 520px; margin: 28px auto; background: white; border-radius: 6px; padding: 24px 28px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  ul { list-style: none; padding: 0; }
+  li { display: flex; justify-content: space-between; border-top: 1px solid #dde3ee; padding: 9px 0; }
+  .late b { color: #c92a2a; }
+</style>
+<main>
+  <h1 id="hello"></h1>
+  <p id="summary"></p>
+  <ul id="orders"></ul>
+</main>
+<script>
+const customer = { firstName: 'Mina', lastName: 'Okafor' };
+const today = new Date('2026-06-15');
+const orders = [
+  { what: 'Rain jacket', due: '2026-06-18', to: { city: 'Lagos' } },
+  { what: 'Tent, two people', due: '2026-06-09', to: { city: 'Lagos' } },
+  { what: 'Head torch', due: '15/06/2026', to: { city: 'Accra' } },
+];
+
+const $ = id => document.getElementById(id);
+
+function daysLeft(order) {
+  return Math.round((new Date(order.due) - today) / 86400000);
+}
+
+function row(order) {
+  const days = daysLeft(order);
+  return `<li class="${days < 0 ? 'late' : ''}">
+    <span>${order.what}, to ${order.to}</span>
+    <b>${days < 0 ? 'late' : `in ${days} days`}</b>
+  </li>`;
+}
+
+$('hello').textContent = `Hello ${customer.name}`;
+$('summary').textContent = `You have ${orders.length} orders on the way.`;
+$('orders').innerHTML = orders.map(row).join('');
+$('summary').style.color = '#5b6a86';
+</script>

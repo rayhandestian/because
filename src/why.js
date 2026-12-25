@@ -255,18 +255,20 @@ export function createWhy(rt) {
   function tellStory(id, { max = 12, follow = [], at } = {}) {
     const steps = [];
     const seen = new Set(), told = new Set();
-    let cur = id, label = null, ch = at;
+    let cur = id, label = null, ch = at, choices = 0;
     for (let q = 0; q < max; q++) {
       let r0 = row(cur);
       if (!r0) { steps.push({ kind: 'lost', title: 'This happened too long ago; its history has been let go.' }); break; }
       // a single character of a text has a history of its own
       if (ch !== undefined && typeof r0.v === 'string') {
-        const o = charOrigin(rt, { row, inputs, trail, sites }, cur, ch);
+        const o = charOrigin(rt, { row, inputs, trail, sites }, cur, ch, true);
         if (o && o.id !== cur) { cur = o.id; ch = o.at; r0 = row(cur); if (!r0) continue; }
       }
       const t = trail(cur);
       const o = follow[q] === undefined ? orderOf(t, told) : null;
       if (o) { steps.push(o); told.add(o.id); }
+      // a value that was only stored under a condition: the condition is part of the reason
+      if (follow[q] === undefined && choices < 2) { const c = choiceOf(t, r0, told); if (c) { choices++; steps.push(c); } }
       const step = make(t, label);
       const pick = follow[q];
       if (!step) break;
@@ -282,7 +284,7 @@ export function createWhy(rt) {
       step.followed = next.id;
       label = next.ast ? { text: brief(siteOf(t.row || r0), next.ast), v: next.v } : null;
       cur = next.id;
-      ch = next.at;
+      ch = undefined;
     }
     return steps;
   }
@@ -312,6 +314,67 @@ export function createWhy(rt) {
     return null;
   }
 
+  // `if (x > most) most = x`: when the value came through such a line, show the condition with its values, and say how
+  // the same condition turned out afterwards.
+  function choiceOf(t, from, told) {
+    for (const h of t.row ? [...t.hops, t.row] : t.hops) {
+      const s = siteOf(h);
+      if (told.has(h.site)) continue;
+      const v = show(h.v);
+      let b = null, title = null, whole = null;
+      const was = q => `\`${brief(siteOf(q), siteOf(q).test)}\` was ${siteOf(q).isSwitch ? show(q.v) : q.v ? 'true' : 'false'}`;
+      if (s.type === 'JOIN') { // `late ? 'red' : 'green'`: worth telling when the outcome itself is simply written there
+        if (h.a >= 0 || !h.b) continue;
+        b = row(h.b);
+        if (!b || siteOf(b).type !== 'BRANCH') continue;
+        title = `this is ${v}, because ${was(b)}`;
+        whole = s.node;
+      } else {
+        b = h.k ? row(h.k) : null;
+        const bs = b && siteOf(b);
+        if (!bs || bs.type !== 'BRANCH' || bs.file !== s.file || !/^(If|Switch)Statement$/.test(bs.node.type) || inside(s.node, bs.test)) continue;
+        if (s.type === 'RETURN') {
+          if (h.a >= 0) continue;
+          const f = fnName(fnOf(s.node));
+          title = `${f ? `\`${f}()\`` : 'this function'} returned ${v}, because ${was(b)}`;
+        } else {
+          if (!inside(s.node, bs.node)) continue;
+          // the assignment: the row itself, or the expression right of the sign
+          let a = s.node;
+          if (s.type !== 'DEF' && s.type !== 'SET') { while (a.parent && /^(Chain|Parenthesized|Await)Expression$/.test(a.parent.type)) a = a.parent; a = a.parent && a.parent.type === 'AssignmentExpression' && a.parent.right === a ? a.parent : null; }
+          if (!a || a.type !== 'AssignmentExpression' || (a.operator !== '=' && s.type === 'BIN')) continue;
+          title = `\`${brief(s, a.left, 30)}\` became ${v} here, because ${was(b)}`;
+        }
+        whole = bs.node;
+      }
+      told.add(h.site);
+      const st = conditionSteps({ id: b.id, kind: 'if' })[0];
+      st.kind = 'choice';
+      st.title = title;
+      const around = statement(whole);
+      st.from = around.start; st.to = around.end;
+      if (s.type === 'DEF' || (s.type !== 'JOIN' && s.type !== 'RETURN')) {
+        // later turns of the same condition that left it alone
+        const end = from && from.id > h.id ? from.id : trace.n;
+        const no = [];
+        let count = 0;
+        for (const i of trace.last(x => x === b.site, 400)) { if (i <= b.id) break; if (i > end) continue; const q = row(i); if (!!q.v === !!b.v) continue; count++; no.unshift(testText(q)); if (no.length > 3) no.length = 3; }
+        if (count) {
+          const c = b.a ? trail(b.a).row : null, cn = c && !c.fixed ? siteOf(c).node : null;
+          const texts = cn && /^[<>]=?$/.test(cn.operator || '') && typeof valueOf(c.a) === 'string' && typeof valueOf(c.b) === 'string';
+          st.note = `After that it was ${b.v ? 'false' : 'true'} ${times(count)}: ${no.filter(Boolean).map(x => `\`${x}\``).join(', ')}.${texts ? ' Both sides are texts, so they are compared letter by letter, not as numbers.' : ''}`;
+        }
+      }
+      return st;
+    }
+    return null;
+  }
+  function testText(r) { // a condition with its values put in
+    const s = siteOf(r), t = r.a ? trail(r.a).row : null;
+    if (!t || t.fixed || siteOf(t).file !== s.file || !inside(siteOf(t).node, s.test)) return show(r.a ? valueOf(r.a) : r.v);
+    return sub(s, s.test, leaves(t, [], s.test));
+  }
+
   function make(t, label) {
     const st = make0(t, label);
     if (st && !st.note) { const n = t.row && hint(t.row, st); if (n) st.note = n; }
@@ -327,6 +390,7 @@ export function createWhy(rt) {
       if ((typeof a === 'number' && num(b)) || (num(a) && typeof b === 'number')) return `\`+\` joins texts: ${show(a)} + ${show(b)} is ${show(v)}, not ${+a + +b}.`;
       if (isObj(a) && ctorName(a) === 'Promise' || isObj(b) && ctorName(b) === 'Promise') return 'That is a promise. It needs an `await`.';
     }
+    if (s.type === 'BIN' && /^[<>]=?$/.test(n.operator) && num(valueOf(r.a)) && num(valueOf(r.b))) return 'Both sides are texts, so they are compared letter by letter, not as numbers.';
     if (s.type === 'BIN' && n.operator === '%' && v < 0) return 'In JavaScript, `%` keeps the sign of the left side.';
     if (s.type === 'BIN' && typeof v === 'number' && Number.isInteger(v) && Math.abs(v) > Number.MAX_SAFE_INTEGER) return 'Numbers this large are no longer exact.';
     if (s.type === 'TPL' && r.x.some(i => i && isObj(valueOf(i)) && ctorName(valueOf(i)) === 'Promise')) return 'One of these is a promise. It needs an `await`.';
@@ -366,6 +430,10 @@ export function createWhy(rt) {
         return say('made', `\`${s.name}\` became ${V}`);
       case 'PARAM':
         if (r.fixed) return say('empty', `nothing was passed for \`${s.name || brief(s, n)}\``);
+        if (r.b && siteOf(row(r.b) || r).type !== 'FN') {
+          st.nav = true; st.next = { id: r.b, ast: null, v: valueOf(r.b) }; mark(n, 0, r.v);
+          return say('made', `\`${s.name || brief(s, n)}\` was ${V}, one of the items of ${show(valueOf(r.b))}`);
+        }
         return say('given', `\`${s.name || brief(s, n)}\` was ${V}, handed over by ${caller(r)}`);
       case 'FNEND': return say('empty', `${fnName(n) ? `\`${fnName(n)}()\`` : 'this function'} ended without returning anything`);
       case 'RETURN': return say('empty', `this \`return\` has no value`);

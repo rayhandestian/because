@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>because: point at a pixel, see the code behind it</title>
+<meta name="description" content="A debugger you point with. Hover over anything a JavaScript program made, and the code that made it lights up. Click, and it tells you why.">
+<meta property="og:title" content="because">
+<meta property="og:description" content="Point at anything a JavaScript program made, and see the code that made it. Click, and it tells you why.">
+<meta property="og:image" content="https://rayhandestian.github.io/because/img/card.png">
+<meta name="theme-color" content="#1f3f38">
+<link rel="icon" href="img/icon.svg">
+<link rel="preload" href="fonts/recursive-code.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+
+<header>
+  <h1>because</h1>
+  <p>Point at anything this program made, and the code that made it lights up. Click, and it tells you why.</p>
+</header>
+
+<nav id="tabs" aria-label="Programs"></nav>
+
+<main id="board">
+  <section id="left" aria-label="The program">
+    <div id="code" tabindex="-1">
+      <div id="sheet">
+        <div id="gutter"></div>
+        <pre id="base" aria-hidden="true"></pre>
+        <div id="lit" aria-hidden="true"></div>
+        <textarea id="edit" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="The code. Change it, and the program starts again."></textarea>
+      </div>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section id="right" aria-label="What it made">
+    <div id="stage"></div>
+    <div id="controls">
+      <button id="play" type="button">Pause</button>
+      <button id="step" type="button" title="Go on by one picture">Step</button>
+      <label id="time"><span id="timelabel">Rewind</span><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Go back in time"></label>
+      <button id="use" type="button" aria-pressed="false" title="Give the pointer to the program, for games and pages that need it">Use the program</button>
+    </div>
+    <div id="answer" aria-live="polite">
+      <p class="hint" id="hint"></p>
+      <div id="questions"></div>
+      <ol id="story"></ol>
+    </div>
+  </section>
+</main>
+
+<svg id="threads" aria-hidden="true"><defs><filter id="chalk" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter></defs><g id="lines" filter="url(#chalk)"></g></svg>
+
+<article id="more">
+  <section>
+    <h2>Ask your own programs</h2>
+    <p>The same questions work in a terminal, for any program that Node can run. When it crashes, you get more than the place where it fell over: you get the place where the bad value came from.</p>
+    <pre class="term" id="term1"></pre>
+    <p>You can also ask about anything it printed, or about a line that did not run:</p>
+    <pre class="term" id="term2"></pre>
+    <p>And failing tests explain themselves: <code>node --import because/register --test</code>.</p>
+    <p class="go"><a href="https://github.com/rayhandestian/because">Everything else is on GitHub</a></p>
+  </section>
+</article>
+<script src="app.js" type="module"></script>
+</html>
