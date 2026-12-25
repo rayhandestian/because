@@ -282,15 +282,16 @@ export function createWhy(rt) {
       const o = follow[q] === undefined ? orderOf(t, told) : null;
       if (o) { steps.push(o); told.add(o.id); if (o.settled) { cur = o.next.id; o.followed = cur; ch = undefined; label = null; continue; } }
       // a value that was only stored under a condition: the condition is part of the reason
-      if (follow[q] === undefined && choices < 4) { const c = choiceOf(t, r0, told); if (c) {
-          choices++; steps.push(c);
+      if (follow[q] === undefined && choices < 4) { const cs = choicesOf(t, r0, told, 4 - choices); const c = cs[cs.length - 1]; if (c) {
+          for (const x of cs) { choices++; steps.push(x); }
+          consumer = row(c.id) || consumer;
           const n = c.next;
           if (c.settled && n && n.id && !n.literal && !(n.id < 0 && siteOf(row(n.id)).type === 'LIT') && pickable(n.id, seen)) { c.followed = n.id; cur = n.id; ch = undefined; label = null; continue; }
         } }
       if (follow[q] === undefined && choices < 4) {
-        const o = omitted(t, r0);
+        const o = omitted(t, r0.fixed && consumer ? consumer : r0);
         if (o && !told.has('o' + siteOf(row(o.id)).node.start)) {
-          choices++; told.add('o' + siteOf(row(o.id)).node.start); steps.push(o);
+          choices++; told.add('o' + siteOf(row(o.id)).node.start); steps.push(o); consumer = row(o.id) || consumer;
           if (o.next && o.next.id && !o.next.literal && pickable(o.next.id, seen)) { o.followed = o.next.id; cur = o.next.id; ch = undefined; label = null; continue; }
           break;
         }
@@ -353,6 +354,15 @@ export function createWhy(rt) {
 
   // `if (x > most) most = x`: when the value came through such a line, show the condition with its values, and say how
   // the same condition turned out afterwards.
+  function choicesOf(t, from, told, max) {
+    const all = [];
+    for (let c; all.length < 12 && (c = choiceOf(t, from, told)); ) all.push(c);
+    if (all.length <= 1) return all;
+    // when the value itself is simply written somewhere, the decision nearest to that place says the most
+    const last = all[all.length - 1];
+    if (!last.settled) return all.slice(0, Math.min(2, max));
+    return all.length > 2 ? [all[0], last].slice(-Math.max(1, max)) : all.slice(-Math.max(1, max));
+  }
   function choiceOf(t, from, told) {
     for (const h of t.row ? [...t.hops, t.row] : t.hops) {
       const s = siteOf(h);
@@ -616,7 +626,7 @@ export function createWhy(rt) {
         if (bad) { st.next = { id: bad.id, v: bad.v, ast: null }; return say('object', `${into && !into.fn ? `\`${into.name}\`` : 'this'} was made here: ${V}, and ${bad.path} is ${show(bad.v)}`); }
         return say('object', into && !into.fn ? `\`${into.name}\` was made here: ${V}` : `${V} was made here`);
       }
-      case 'NEWRES': {
+      case 'NEW': case 'NEWRES': {
         const ls = leaves(r);
         for (const l of ls) mark(l.ast, l.id, l.v, { literal: l.literal, role: l.role });
         const own = rt.fnInfo.has(r.v && r.v.constructor);
@@ -1108,7 +1118,7 @@ export function createWhy(rt) {
     const all = [st, ...rest];
     // when the value itself is a dead end, what matters is why this line ran with it
     const last = all[all.length - 1];
-    if (last.kind === 'empty' || last.kind === 'literal' || last.kind === 'function' || last.kind === 'given' || !rest.length) {
+    if (last) {
       const c = frames(r.k, 3).find(x => x.kind === 'if');
       const cs = c && siteOf(row(c.id));
       if (cs && cs.file === s.file && fnOf(cs.node) === fnOf(n) && !all.some(x => x.file === cs.file && x.start === cs.test.start)) {

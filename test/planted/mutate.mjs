@@ -1,6 +1,9 @@
 // Small mistakes of the kind people make, each on one line of code.
 import * as acorn from '../../vendor/acorn.mjs';
 
+Object.setPrototypeOf(acorn.defaultOptions, null); // csstree's tests put a trap on Object.prototype
+Object.setPrototypeOf(acorn.Node.prototype, null);
+
 const SWAP = { '+': '-', '-': '+', '*': '/', '/': '*', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '===': '!==', '!==': '===', '==': '!=', '!=': '==', '&&': '||', '||': '&&', '%': '*', '**': '*' };
 
 export function mutants(src) {

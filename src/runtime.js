@@ -289,6 +289,7 @@ export function createRuntime(options = {}) {
       B.k = k0;
       throw inf ? e : blame(e, s, 'native', 0, cat(0, ids));
     } finally { B.k = k0; B.pend = null; B.deep = d; }
+    trace.complete(c, r);
     B.t = node(s + 1, 0, c, 0, r);
     const sh = shadows.get(r);
     if (sh) sh.origin = B.t;

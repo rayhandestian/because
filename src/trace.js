@@ -90,6 +90,12 @@ export class Trace {
     const j = id & MASK;
     return c.T[j] ? c.R[c.N[j]] : c.N[j];
   }
+  // An object under construction is not known yet when its row is written.
+  complete(id, v) {
+    const c = this.chunks[id >> BITS], j = id & MASK;
+    if (!c) return;
+    c.T[j] = 1; c.N[j] = c.R.length; c.R.push(v);
+  }
   site(id) {
     const c = this.chunks[id >> BITS];
     if (!c) { const r = this.saved.get(id); return r ? r.site : 0; }
