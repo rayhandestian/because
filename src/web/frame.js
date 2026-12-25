@@ -111,6 +111,12 @@ export function lens(win, up) {
       if (s && s.id) return { kind: 'text', key: `t${s.id}:${s.at}`, source: s, node: t.node, at: t.at, el: e };
     }
     if (e === doc.body || e === doc.documentElement) return null;
+    // beside the text, in a box that holds nothing else: the text is what people mean
+    const only = !e.children.length && [...e.childNodes].filter(n => n.nodeType === 3 && n.data.trim());
+    if (only && only.length === 1) {
+      const s = h.dom.textSource(only[0]);
+      if (s && s.id) return { kind: 'text', key: `t${s.id}:${s.at}`, source: s, node: only[0], el: e };
+    }
     return { kind: 'element', key: `x${pathOf(e)}`, el: e };
   }
   const pathOf = e => { let p = ''; for (let q = e; q && q.parentNode; q = q.parentNode) p += [...q.parentNode.children].indexOf(q) + '.'; return p; };

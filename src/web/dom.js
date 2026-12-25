@@ -47,16 +47,21 @@ export function installDom(rt, win) {
   }
 
   /** The row that supplied character `at` of a text node: { id, at, put } */
+  // Without `at`, the question is about the whole text; if it came in with other text around it, its last letter stands for it.
   function textSource(t, at) {
+    if (at === undefined) {
+      const s = textSource(t, t.data.trimEnd().length - 1);
+      return s && !s.within ? { ...s, at: undefined } : s;
+    }
     const own = sources(t)[0];
     if (own) return { id: own.a, at, put: own.id };
     let best = null;
     for (let q = t.parentNode, depth = 0; q && depth < 60; q = q.parentNode, depth++) {
       for (const s of sources(q)) {
         if (best && best.put > s.id) continue;
-        if (!s.html) { if (depth === 0) { const o = s.text.indexOf(t.data); if (o >= 0) best = { id: s.a, at: o + at, put: s.id }; } continue; }
+        if (!s.html) { if (depth === 0) { const o = s.text.indexOf(t.data); if (o >= 0) best = { id: s.a, at: o + at, put: s.id, within: s.text !== t.data }; } continue; }
         const o = inHtml(s.text, q, t);
-        if (o !== null) best = { id: s.a, at: o + at, put: s.id };
+        if (o !== null) best = { id: s.a, at: o + at, put: s.id, within: s.text !== t.data };
       }
     }
     return best;

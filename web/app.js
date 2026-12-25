@@ -395,13 +395,17 @@ function tabs() {
 function show(p, src) { program = p; tabs(); setText(src); code.scrollTo(0, 0); hint(); $('questions').replaceChildren(); $('story').replaceChildren(); if (frame && p.kind !== 'text') { /* the old picture stays until the new one is ready */ } start(); }
 
 document.querySelectorAll('.term').forEach(t => { t.innerHTML = window.TERMS?.[t.id] || t.innerHTML; });
-const [id, packed] = decodeURIComponent(location.hash.slice(1)).split(':');
-const chosen = programs.find(p => p.id === id) || programs[0];
+async function fromAddress() {
+  const [id, packed] = decodeURIComponent(location.hash.slice(1)).split(':');
+  const chosen = programs.find(p => p.id === id) || programs[0];
+  let src = chosen.code;
+  if (packed) { try { src = await unpack(packed); } catch { /* a damaged link: show the original */ } }
+  show(chosen, src);
+}
 await document.fonts.ready.catch(() => {});
 try { await document.fonts.load('14px "Rec Code"'); } catch { /* the fallback will do */ }
-let src0 = chosen.code;
-if (packed) { try { src0 = await unpack(packed); } catch { /* a damaged link: show the original */ } }
-show(chosen, src0);
+await fromAddress();
+addEventListener('hashchange', fromAddress); // a link opened in a page that is already open; our own changes do not get here
 measure();
 addEventListener('drop', async e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) { const t = await f.text(); show({ ...programs.at(-1), kind: /\.html?$/i.test(f.name) ? 'html' : programs.at(-1).kind, file: f.name }, t); } });
 addEventListener('dragover', e => e.preventDefault());
