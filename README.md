@@ -14,7 +14,34 @@ A debugger shows you what a program is doing now. When something is wrong, thoug
 
 It works on web pages, on canvas drawings, through React, and in the terminal:
 
-TERM1
+```
+$ because users.js
+Hello Nora!
+
+TypeError: Cannot read properties of undefined (reading 'name')
+    at greetAll (users.js:17)
+    at async users.js:20
+
+  Because:
+
+  `person` was undefined
+  users.js:17, in greetAll(), round 2 of the loop on line 17
+    17 │ for (const person of found) console.log(`Hello ${person.name}!`);
+       │                                                  ──────
+       │                                                  undefined
+
+  This object has no `tariq`. It has `nora`, `Tariq`. Did you mean `Tariq`?
+  users.js:12, in findPerson()
+    12 │ return people[session.user];
+       │        ────── ────────────
+       │        │      'tariq'
+       │        { nora: {…}, … }
+
+  It was made here
+  users.js:6
+    6 │ const people = { nora: { name: 'Nora' }, Tariq: { name: 'Tariq' } };
+      │                ────────────────────────────────────────────────────
+```
 
 The program needs no changes, and nothing has to be planned before it goes wrong.
 
@@ -42,7 +69,26 @@ npm install --save-dev github:rayhandestian/because
 node --import because/register --test
 ```
 
-TERM2
+```
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+100 !== 9
+
+  Because:
+
+  `assert.equal` got 100 and wanted 9
+  examples/cart.test.js:8
+    8 │ assert.equal(cart.cheapest(), 9);
+      │              ───────────────
+      │              100
+
+  This item is 100 because `sort()` put [100, 12, 9] in this order
+  examples/cart.js:11, in cheapest()
+    11 │ return this.items.map(i => i.price).sort()[0];
+       │        ────────────────────────────
+       │        [100, 12, 9]
+    →  Without a function to compare with, `sort()` compares texts: "10" comes before "9".
+```
 
 It works with other test runners as long as they run in Node and leave the loading of files to it, such as Mocha.
 
@@ -70,39 +116,50 @@ Telling the story is the other half. The full history of one value is often hund
 
 ## Does it change my program?
 
-It should behave exactly the same, and I tried hard to prove otherwise.
+It should do exactly what it did before, only slower. To find out whether it does, I ran
 
-RESULTS1
+- the language part of [test262](https://github.com/tc39/test262), the official conformance suite: of 35,284 tests that pass in Node, 35,258 also pass when rewritten;
+- the test suites of ten projects, from Express to Lodash to Terser, with their own code rewritten: 44,248 of 44,249 tests pass.
 
-Known differences are listed [below](#what-it-cannot-do).
+[`results/`](results) has the list of failures, and the built-in objects, where the differences are mostly about getters on `Array.prototype`.
 
 ## Does it find the mistake?
 
-RESULTS2
+Often, when a program crashes. Less often when it only computes something wrong. I planted 740 small mistakes, one at a time, in real libraries, let their own tests fail, and looked whether the story of the failure shows the changed line:
+
+| | when it crashed | when a value was wrong | a stack trace, for comparison |
+|---|--:|--:|--:|
+| 22 modules of d3 | 84% | 41% | 34%, 0% |
+| commander, ramda, csstree | 67% | 26% | 33%, 0% |
+| markdown-it, js-yaml | 46% | 14% | 36%, 0% |
+
+I improved the explainer by studying earlier mistakes in the first two groups; the last group it had never seen. The story shows about five lines, out of the hundreds that ran. When it goes the wrong way, the place where it did is usually visible, and in the browser you can click on another value there. [More about this](results/README.md#does-the-story-lead-to-the-mistake).
 
 ## What it costs
 
-RESULTS3
+Between hardly any difference, for a program that mostly waits, and about 30 times slower, for one that only computes. The worst loop I measured was 63 times slower. A full history takes about 300 MB. Starting takes a tenth of a second longer.
 
 ## What it cannot do
 
 - **It slows programs down**, see above. It is for finding a mistake, not for production.
-- **It forgets.** The table keeps the most recent entries (about RECENT million) and the first few of every line. A mistake made long before that is lost, and it says so.
+- **It forgets.** The table keeps the latest 6.5 million entries, which is a few seconds of hard work, together with the start of the run and the last few entries of every place in the code. A mistake made long before that is lost, and it says so.
 - **It cannot see into code that it did not rewrite**: native modules, WebAssembly, workers, code inside `eval`, and by default everything in `node_modules` (`--deps` changes that). Values from there are explained as "came out of this call".
 - **A story follows one path.** When two inputs look equally innocent it has to pick one. In the browser you can click on the other.
-- **Programs that look at themselves** can notice: `Error.stack` has other column numbers, and getters or setters put on `Array.prototype` get called more often.
+- **Programs that look at themselves** can notice: every column number in `Error.stack` is 1, and a program that replaces `Array.prototype.push` does not survive it.
+- **Deep recursion** needs about nine times the stack. The command line starts your program with a larger one to make up for that; `--import because/register` cannot.
 - **In the browser**, WebGL and `drawImage` from another canvas are only explained as a whole, and the server for web pages does not bundle or compile anything except TypeScript.
 
 ## Where the idea comes from
 
-This is the *Whyline*, which Amy J. Ko and Brad A. Myers built for Alice in 2004 and for Java in 2008 ([paper](https://faculty.washington.edu/ajko/papers/Ko2008JavaWhyline.pdf), [source](https://github.com/amyjko/whyline)). In their studies people found bugs much faster by asking why than with the usual tools. It deserved to be in every debugger since. The interaction here is my own version of theirs; what is new is that it works on today's JavaScript as people write it, answers in sentences, reaches single pixels and letters, and also runs in terminals and tests.
+This is the *Whyline*, which Amy J. Ko and Brad A. Myers built for Alice in 2004 and for Java in 2008 ([paper](https://faculty.washington.edu/ajko/papers/Ko2008JavaWhyline.pdf), [source](https://github.com/amyjko/whyline)). In their studies people found bugs much faster by asking why than with the usual tools. Pointing at the output and asking why is theirs. What I tried to add is that it takes today's JavaScript as people write it, answers in sentences, follows single letters through a text, and also works in terminals and failing tests.
 
-Others have worked on this for JavaScript:
+Others have worked on this too:
 
-- [Lively Whyline](https://lively-kernel.org/lively4/lively4-seminars/RE2018/project_3/README.md), a student project from 2018 that traces a part of the language with a Babel plugin.
+- [Lively Whyline](https://lively-kernel.org/lively4/lively4-seminars/RE2018/project_3/README.md), a seminar project that brought the idea to JavaScript with a Babel plugin, for a part of the language.
 - [Reverb](https://www.cs.princeton.edu/~ravian/publications/reverb_socc19.pdf) (Netravali and Mickens, 2019) tracks which reads and writes led to a value in a web application, on the client and the server, and can replay a run with a possible fix in place.
 - [Aran and Linvail](https://github.com/lachrist/aran) (Christophe) are a general instrumenter and a provenance tracker for research; Aran passes 99.7% of test262.
-- [Replay](https://www.replay.io) and [Pernosco](https://pernos.co) record a run and let you go back in time in it. They cost far less while recording, and leave the walking back to you.
+- [Pernosco](https://pernos.co) does it for native programs such as those in C++ and Rust: [click on a value and it shows where it came from](https://robert.ocallahan.org/2019/11/explaining-dataflow-in-pernosco.html).
+- [Replay](https://docs.replay.io/getting-started/what-is-replay-io) records a run of a web page, at a much lower cost than this, and lets you go to any moment of it.
 
 ## In this repository
 

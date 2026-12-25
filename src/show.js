@@ -17,6 +17,7 @@ export function show(v, max = 40) {
   }
   if (v === null) return 'null';
   if (v instanceof Gone) return v.text;
+  if (typeof process !== 'undefined' && v === process.env) return 'the environment'; // it may hold secrets
   try { return showObject(v, max); } catch { return 'an object'; }
 }
 const nameOf = f => { try { return typeof f.name === 'string' ? f.name : ''; } catch { return ''; } };

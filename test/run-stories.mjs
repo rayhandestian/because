@@ -9,7 +9,7 @@ const dir = fileURLToPath(new URL('stories/', import.meta.url)), bin = fileURLTo
 export function tellStory(file) {
   const first = readFileSync(dir + file, 'utf8').split('\n')[0];
   const args = (first.replace('// because', '').match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/"/g, ''));
-  const r = spawnSync(process.execPath, [bin, ...args, file], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, NO_COLOR: '1' } });
+  const r = spawnSync(process.execPath, [bin, ...args, file], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, NO_COLOR: '1', TZ: 'UTC' } });
   return (r.stdout + r.stderr).trim() + '\n';
 }
 export const files = readdirSync(dir).filter(f => f.endsWith('.js'));

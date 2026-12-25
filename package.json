@@ -4,7 +4,28 @@
   "description": "Point at anything a JavaScript program made and ask why.",
   "type": "module",
   "license": "MIT",
-  "bin": { "because": "bin/because.mjs" },
-  "exports": { ".": "./src/index.js", "./register": "./register.mjs" },
-  "engines": { "node": ">=22.15" }
+  "bin": {
+    "because": "bin/because.mjs"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./register": "./register.mjs"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test test/unit/*.test.js",
+    "build": "node web/terms.mjs && node build.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "vendor",
+    "register.mjs",
+    "docs/page.js",
+    "THIRD-PARTY.md"
+  ],
+  "repository": "github:rayhandestian/because",
+  "homepage": "https://rayhandestian.github.io/because/"
 }

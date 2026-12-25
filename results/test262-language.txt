@@ -1,0 +1,41 @@
+Tests of test262/test/language that pass as they are and fail when rewritten.
+Each is run in strict and in sloppy mode, so a file can count twice: 26 of 35284 runs, in 19 files.
+
+test/language/arguments-object/10.6-11-b-1.js ×2
+    fail: Test262Error: data Expected SameValue(«-39», «"data"») to be true
+test/language/arguments-object/10.6-13-a-2.js ×1
+    fail: TypeError: arguments.callee.caller is not a function
+test/language/arguments-object/10.6-13-a-3.js ×1
+    fail: TypeError: explicit is not a function
+test/language/eval-code/direct/arrow-fn-body-cntns-arguments-var-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js ×1
+    fail: ReferenceError: arguments_$ is not defined
+test/language/expressions/array/11.1.4_4-5-1.js ×2
+    fail: TypeError: Cannot assign to read only property '0' of object '[object Array]'
+test/language/expressions/array/11.1.4_5-6-1.js ×2
+    fail: TypeError: Cannot assign to read only property '1' of object '[object Array]'
+test/language/expressions/assignment/destructuring/iterator-destructuring-property-reference-target-evaluation-order.js ×2
+    fail: Test262Error: Actual [source, iterator, target, target-key, iterator-step, iterator-done, target-key-tos
+test/language/expressions/assignment/destructuring/keyed-destructuring-property-reference-target-evaluation-order.js ×2
+    fail: Test262Error: Actual [source, source-key, source-key-tostring, target, target-key, get, target-key-tostr
+test/language/expressions/dynamic-import/await-import-evaluation.js ×1
+    fail: Test262:AsyncTestFailure:Test262Error: Test262Error: 101 > 1
+test/language/expressions/dynamic-import/update-to-dynamic-import.js ×1
+    fail: Test262:AsyncTestFailure:Test262Error: Test262Error: the other module has not been evaluated yet Expecte
+test/language/expressions/dynamic-import/usage/nested-arrow-assignment-expression-eval-gtbndng-indirect-update-dflt.js ×1
+    fail: Test262:AsyncTestFailure:TypeError: imported.default is not a function
+test/language/expressions/dynamic-import/usage/nested-arrow-import-then-eval-gtbndng-indirect-update-dflt.js ×1
+    fail: Test262:AsyncTestFailure:TypeError: imported.default is not a function
+test/language/expressions/function/arguments-with-arguments-lex.js ×1
+    fail: ReferenceError: arguments_$ is not defined
+test/language/expressions/generators/arguments-with-arguments-lex.js ×1
+    fail: ReferenceError: arguments_$ is not defined
+test/language/expressions/super/prop-expr-uninitialized-this-putvalue-compound-assign.js ×2
+    fail: Test262Error: Expected a ReferenceError but got a Test262Error
+test/language/expressions/super/prop-expr-uninitialized-this-putvalue-increment.js ×2
+    fail: Test262Error: Expected a ReferenceError but got a Test262Error
+test/language/statements/for-in/head-lhs-let.js ×1
+    fail: Test262Error: MemberExpression Expected SameValue(«24», «"key"») to be true
+test/language/statements/function/arguments-with-arguments-lex.js ×1
+    fail: ReferenceError: arguments_$ is not defined
+test/language/statements/generators/arguments-with-arguments-lex.js ×1
+    fail: ReferenceError: arguments_$ is not defined
