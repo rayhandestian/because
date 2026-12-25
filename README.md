@@ -118,7 +118,7 @@ where `price_$` is the entry for what is in `price`, and `_b$.t` the one for wha
 
 For a canvas, it remembers the drawing commands of each picture. To find out who painted a pixel, it paints that pixel again, one command at a time, and watches when it changes.
 
-Telling the story is the other half. The full history of one value is often hundreds of entries long. The explainer walks back along the input that looks suspicious, skips places that only pass a value on, and knows a few dozen classic traps by name, such as sorting numbers as text or a forgotten `await`.
+Telling the story is the other half. The full history of one value is often hundreds of entries long. The explainer walks back along the input that looks suspicious, skips places that only pass a value on, and knows a few dozen classic traps by name, such as sorting numbers as text or a forgotten `await`. [There is more to it](HOW-IT-WORKS.md).
 
 ## Does it change my program?
 
