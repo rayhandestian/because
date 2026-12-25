@@ -280,7 +280,7 @@ export function createWhy(rt) {
   function story(id, opts) {
     let steps = tellStory(id, rt.libs ? { ...opts, max: 60 } : opts);
     if (rt.libs) steps = ownSteps(steps).slice(0, (opts && opts.max) || 12);
-    if (steps.length > 1 && steps[steps.length - 1].kind === 'function') steps.pop();
+    if (steps.length > 1 && steps[steps.length - 1].kind === 'function' && steps[steps.length - 2].kind !== 'missing') steps.pop(); // "this function is written here", unless something else was expected
     steps = steps.filter((x, i) => !(i && x.kind === 'object' && steps[i - 1].kind === 'object' && steps[i - 1].file === x.file && x.start >= steps[i - 1].start && x.end <= steps[i - 1].end && !oddness(x.value)));
     for (let i = 1; i < steps.length; i++) if (steps[i - 1].kind === 'missing' && steps[i - 1].onObject && (steps[i].kind === 'object' || steps[i].kind === 'literal')) steps[i].title = 'it was made here';
     return steps;
@@ -1082,7 +1082,7 @@ export function createWhy(rt) {
         const what = typeof o === 'function' ? 'function' : ctorName(o) && ctorName(o) !== 'Object' ? ctorName(o) : 'object';
         if (Object.prototype.hasOwnProperty.call(o, key)) return say('empty', `\`${objBare}${member(key)}\` had no value`);
         const list = typeof o === 'function' && !has.length ? '' : has.length ? `It has ${has.slice(0, 8).map(k => `\`${k}\``).join(', ')}${has.length > 8 ? ` and ${has.length - 8} more` : ''}.` : 'It is empty.';
-        return say('missing', `this ${what} has no \`${String(key)}\`. ${list}${near ? ` Did you mean \`${near}\`?` : ''}`);
+        return say('missing', `this ${what} has no \`${String(key)}\`.${list ? ' ' + list : ''}${near ? ` Did you mean \`${near}\`?` : ''}`);
       }
     }
     if (typeof o === 'string') {
