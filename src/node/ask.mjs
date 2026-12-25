@@ -24,33 +24,40 @@ function plain(api, s) {
   };
 }
 
-// Which value does this printed text come from? Returns { id, at } for the story, or null.
+// Which value does this printed text come from? Returns { id, at } for the story, or null. Of several, something odd
+// comes first, then what was worked out before what was simply typed into the call; and of those the last, because
+// people write "name: value".
 export function locate(api, p, from, len) {
   const { rt, why } = api;
   let pos = 0;
   let best = null;
   const call = why.siteOf(why.row(p.row)).node;
+  const typed = lit => { // written into the call itself, and not picked by a condition there
+    if (!lit || lit.start < call.start || lit.end > call.end) return false;
+    for (let n = lit; n && n !== call; n = n.parent) if (/^(Conditional|Logical)Expression$/.test(n.type) || /Function/.test(n.type)) return false;
+    return true;
+  };
   for (let i = 0; i < p.args.length; i++) {
     const a = p.args[i];
     const t = typeof a === 'string' ? a : util.inspect(a);
     const lo = Math.max(from, pos), hi = Math.min(from + len, pos + t.length);
     if (lo < hi) {
       if (typeof a === 'string') {
-        // the first character that was not simply typed in, or better, one that belongs to something odd
         for (let c = lo; c < hi; c++) {
+          if (/\s/.test(a[c - pos]) && hi - lo > 1) continue;
           const o = charOrigin(rt, { row: why.row, inputs: why.inputs, trail: why.trail, sites: rt.sites }, p.ids[i], c - pos);
           const r = o && why.row(o.row);
           const odd = r ? why.oddness(o.at === undefined ? r.v : undefined === r.v ? undefined : 0) : 0;
-          const lit = r && r.fixed ? why.siteOf(r).node : null;
-          const literal = !r || o.written || (lit && lit.start >= call.start && lit.end <= call.end);
-          const score = odd * 10 + (literal ? 0 : 5) + (o.at === undefined ? 1 : 0);
-          if (!best || score > best.score) best = { score, id: p.ids[i], at: c - pos, arg: i };
+          const plain = !r || o.written || (r.fixed && typed(why.siteOf(r).node));
+          const score = odd * 10 + (plain ? 0 : 5);
+          const part = o ? `${o.row}` : '';
+          if (!best || score > best.score || (score === best.score && score > 0 && part !== best.part)) best = { score, id: p.ids[i], at: c - pos, arg: i, part, plain };
         }
       } else if (typeof a === 'object' && a !== null) {
         const hit = within(rt, a, p.text.slice(from, from + len));
         const score = hit ? 8 : 4;
         if (!best || score > best.score) best = { score, id: hit ? hit.id : p.ids[i], arg: i, path: hit && hit.path };
-      } else { const score = 6 + why.oddness(a) * 10; if (!best || score > best.score) best = { score, id: p.ids[i], arg: i }; }
+      } else { const score = 6 + why.oddness(a) * 10; if (!best || score >= best.score) best = { score, id: p.ids[i], arg: i, plain: p.ids[i] < 0 && typed(why.siteOf(why.row(p.ids[i])).node) }; }
     }
     pos += t.length + 1;
   }
@@ -79,9 +86,7 @@ function printed(api, text, opts) {
     const at = p.text.indexOf(text);
     if (at < 0) continue;
     const n = prints.slice(0, i).filter(q => q.text.includes(text)).length;
-    let hit = locate(api, p, at, text.length);
-    // the words themselves are simply in the program; the interesting part is what was put between them
-    if (hit && hit.score < 5) hit = locate(api, p, 0, p.text.length) || hit;
+    const hit = locate(api, p, at, text.length);
     const r = why.row(p.row);
     const s = why.siteOf(r);
     const call = r.b > 0 ? why.row(r.b) : r;
@@ -89,9 +94,11 @@ function printed(api, text, opts) {
     if (hit) {
       const args = s.node.arguments || [];
       const ast = args.length === p.args.length ? args[hit.arg] : null;
-      if (ast) first.marks.push({ start: ast.start, end: ast.end, ast, id: hit.id, text: show(p.args[hit.arg], 60), odd: false });
+      if (ast) first.marks.push({ start: ast.start, end: ast.end, ast, id: hit.id, text: why.showAt(p.args[hit.arg], p.row, 60), odd: false });
     }
-    const steps = [first, ...(hit ? why.story(hit.id, { at: hit.at, max: opts.steps }) : [])];
+    const steps = [first, ...(hit ? why.story(hit.id, { at: hit.at, max: opts.steps, consumer: why.row(p.row) }) : [])];
+    // words that are simply part of the call: what is left to say is why the call was made
+    if (hit && hit.plain) { const f = why.frames(r.k, 1)[0]; if (f && (f.kind === 'if' || f.kind === 'switch')) { const [c] = why.conditionSteps(f); c.title = `It was printed because ${c.title}`; steps.push(c, ...(c.next && !c.next.literal ? why.story(c.next.id, { max: 4 }) : [])); } }
     return { found: true, title: `Why did it print ${show(text, 80)}?${n ? ` (it did so ${n + 1} times; this is the last)` : ''}`, steps, when: opts.when ? conditions(why, r.k) : [] };
   }
   return { found: false, title: `The program never printed ${show(text, 80)}.${near(prints, text)}`, steps: [] };
@@ -123,13 +130,14 @@ function atLine(api, at, opts) {
   const ids = why.valuesAt(file, line, m[3]);
   if (!ids.length) {
     const not = why.whyNot(file, line);
+    if (not && not.title) return { found: true, title: not.title, steps: not.steps };
     if (not === undefined) return { found: false, title: `There is no statement on line ${line} of ${api.name(file)}.` };
     if (not) return { found: true, title: `Why did line ${line} not run?`, steps: not };
     return { found: false, title: m[3] ? `Line ${line} ran, but \`${m[3]}\` is not one of its expressions.` : `Line ${line} ran, but produced no value.` };
   }
   const r = why.row(ids[0]);
   const same = ids.filter(i => rt.trace.site(i) === r.site);
-  const values = same.slice(0, 8).map(i => show(rt.trace.value(i), 20)).reverse();
+  const values = same.slice(0, 8).map(i => why.showAt(rt.trace.value(i), i, 20)).reverse();
   const total = rt.trace.hits[r.site];
   const title = `Line ${line} of ${api.name(file)} ran ${total === 1 ? 'once' : `${total} times`}${total > 1 ? `; ${total > values.length ? 'the last values were' : 'its values were'} ${values.join(', ')}` : ''}.`;
   return { found: true, title, steps: why.story(ids[0], { max: opts.steps }), when: opts.when ? conditions(why, r.k) : [] };

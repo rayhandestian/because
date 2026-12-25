@@ -1,0 +1,23 @@
+TypeError: Cannot read properties of undefined (reading 'n')
+    at file:///home/claude/because/test/stories/nothing-found.js:4
+
+  Because:
+
+  `u` was undefined
+  nothing-found.js:4
+    4 │ console.log(u.n);
+      │             ─
+      │             undefined
+
+  `u` became undefined: users.find(a function)
+  nothing-found.js:3
+    3 │ const u = users.find((x) => x.id === '1');
+      │           ─────      ───────────────────
+      │           [{…}]      a function
+    →  None of the items (there was one) passed; the last test was `1 === '1'`. 1 is a number and
+       '1' is a text; those are never the same.
+
+  `users` was made here: [{…}]
+  nothing-found.js:2
+    2 │ const users = [{ id: 1, n: 'Ann' }];
+      │               ─────────────────────

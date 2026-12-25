@@ -1,0 +1,16 @@
+TypeError: (intermediate value).additem is not a function
+    at file:///home/claude/because/test/stories/method-of-a-class.js:3
+
+  Because:
+
+  `new Cart().additem` was undefined, not a function
+  method-of-a-class.js:3
+    3 │ new Cart().additem('pen');
+      │ ──────────
+      │ Cart { items: [] }
+
+  This Cart has no `additem`. It has `items`, `addItem`. Did you mean `addItem`?
+  method-of-a-class.js:3
+
+  It was made here
+  method-of-a-class.js:3

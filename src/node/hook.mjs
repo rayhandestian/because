@@ -17,7 +17,7 @@ export function install(opts = {}) {
   const files = new Map(); // url -> file
   const skipped = [];
   const prints = [];
-  const color = opts.color ?? (process.stderr.isTTY && !process.env.NO_COLOR);
+  const color = opts.color ?? (process.env.FORCE_COLOR ? process.env.FORCE_COLOR !== '0' : process.stderr.isTTY && !process.env.NO_COLOR);
   const host = {
     resolve(file, spec) {
       const u = went.get(`${file.url}\n${spec}`);
@@ -81,7 +81,7 @@ export function install(opts = {}) {
       return v;
     });
   };
-  for (const m of ['log', 'info', 'debug']) record(console[m], 'out', true);
+  for (const m of ['log', 'info', 'debug', 'dir', 'table', 'group', 'groupCollapsed']) record(console[m], 'out', true);
   for (const m of ['error', 'warn', 'trace']) record(console[m], 'err', true);
   record(process.stdout.write, 'out', false);
   record(process.stderr.write, 'err', false);

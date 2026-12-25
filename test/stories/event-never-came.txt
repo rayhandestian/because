@@ -1,0 +1,14 @@
+started 0
+
+Why did it print 'started 0'?
+
+  It was printed here
+  event-never-came.js:7
+    7 │ console.log(`started ${started}`);
+      │             ────────────────────
+      │             'started 0'
+
+  `started` was still 0: line 5 would have changed it, but that function was never called
+  event-never-came.js:5
+    5 │ bus.on('start', s => { started = s; });
+      │                        ───────────

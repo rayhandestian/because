@@ -314,7 +314,7 @@ export function lens(win, up) {
     line(file, line) {
       const f = h.files[file];
       const ids = h.why.valuesAt(f, line);
-      if (!ids.length) { const no = h.whyNot(file, line); return no ? { title: `Why did line ${line} not run?`, steps: no } : { title: `Line ${line} made no value`, steps: [] }; }
+      if (!ids.length) { const no = h.whyNot(file, line); if (no && no.title) return no; return no ? { title: `Why did line ${line} not run?`, steps: no } : { title: `Line ${line} made no value`, steps: [] }; }
       const r = h.why.row(ids[0]);
       const n = h.rt.trace.hits[r.site];
       return { title: `Line ${line} ran ${n === 1 ? 'once' : `${n} times`}`, steps: h.story(ids[0]) };

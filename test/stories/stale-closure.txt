@@ -12,3 +12,5 @@ Why did it print '3 3 3'?
   stale-closure.js:3, round 3 of the loop on line 3
     3 │ for (var i = 0; i < 3; i++) out.push(() => i);
       │                        ───
+    →  `var` makes one `i` for the whole loop, and the functions made in it all see its last value.
+       `let` would give every round its own.

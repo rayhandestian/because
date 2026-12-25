@@ -394,7 +394,7 @@ export function boot(win, { onPrint = () => {}, onError = () => {}, onTick = () 
   return {
     rt, why, canvas, dom, clock, prints, errors, files, run, rewrite, story, errorStory, at, plain, reasons, callStep: (id, t) => plain([callStep(id, t)].filter(Boolean)),
     light, libStep, layersAt, aboutLayer, answer, lightLayer, reach, coverage, nodeAt, guard,
-    whyNot: (fileId, line) => { const s = why.whyNot(files[fileId], line); return s ? plain(s) : s; },
+    whyNot: (fileId, line) => { const s = why.whyNot(files[fileId], line); return s && s.title ? { title: s.title, steps: plain(s.steps) } : s ? plain(s) : s; },
     charAt: (id, k) => charOrigin(rt, w, id, k),
     failed,
   };

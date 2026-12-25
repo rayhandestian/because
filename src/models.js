@@ -115,7 +115,7 @@ export function installModels(rt) {
       const k0 = B.k;
       const out = finish ? finish(o, r, got, s) : 0;
       B.k = k0;
-      return res(s, io, name === 'forEach' ? ids : [...ids, ...(got.length < 200 && !finish ? got.map(g => g[0]) : [])], r, out || 0);
+      return res(s, io, name === 'forEach' ? ids : [...ids, ...(finish && got.length ? [got[got.length - 1][0]] : [])], r, out || 0);
     });
   }
   looper('forEach');
@@ -280,7 +280,7 @@ export function installModels(rt) {
     sh.len = id;
     return res(s, io, ids, r, io);
   };
-  const del = (s, f, o, io, args, ids) => { const sh = shadows.get(o); if (sh && sh.map) sh.map.delete(args[0]); const r = run(s, f, o, args, io, ids); res(s, io, ids, r); if (sh) sh.touch = B.t; return r; };
+  const del = (s, f, o, io, args, ids) => { const sh = shadows.get(o); if (sh && sh.map) sh.map.delete(args[0]); if (sh && sh.keys) sh.keys.delete(args[0]); const r = run(s, f, o, args, io, ids); res(s, io, ids, r); if (sh && r && !isObj(args[0])) { const g = sh.gone || (sh.gone = new SafeMap()); g.set(args[0], B.t); if (g.size > 2000) g.delete(g.keys().next().value); } return r; };
   const has = (s, f, o, io, args, ids) => { const r = run(s, f, o, args, io, ids); const sh = shadows.get(o); return res(s, io, ids, r, (sh && sh.map && sh.map.get(args[0])) || 0); };
   const each = (s, f, o, io, args, ids) => {
     const m = shadows.get(o)?.map;
@@ -432,6 +432,7 @@ export function installModels(rt) {
     if (!o) continue;
     for (const k of Object.getOwnPropertyNames(o)) { let f; try { f = o[k]; } catch { continue; } if (typeof f === 'function') pure.add(f); }
   }
+  for (const k of Object.getOwnPropertyNames(Date.prototype)) if (/^(get|to|valueOf)/.test(k)) pure.add(Date.prototype[k]);
   for (const f of [parseInt, parseFloat, isNaN, isFinite, String, Number, Boolean, BigInt, Symbol, Array.isArray, Object.is, Object.getPrototypeOf, Object.getOwnPropertyNames,
     Object.prototype.toString, Object.prototype.hasOwnProperty, Object.hasOwn, AP.indexOf, AP.includes, AP.lastIndexOf, AP.join, AP.slice, AP.concat, AP.at, AP.keys, AP.toString, Object.isFrozen,
     G.setTimeout, G.setInterval, G.clearTimeout, G.clearInterval, G.requestAnimationFrame, G.queueMicrotask, G.structuredClone]) if (f) pure.add(f);

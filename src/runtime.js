@@ -361,7 +361,7 @@ export function createRuntime(options = {}) {
     } finally { B.k = k0; B.pend = null; B.deep = d; }
     trace.complete(c, r);
     B.t = node(s + 1, 0, c, 0, r);
-    const sh = shadows.get(r);
+    const sh = (inf && isObj(r)) || r instanceof Map || r instanceof Set || r instanceof Date ? shadowOf(r) : shadows.get(r);
     if (sh) sh.origin = B.t;
     return r;
   }

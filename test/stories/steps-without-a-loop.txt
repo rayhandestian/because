@@ -1,0 +1,33 @@
+5
+
+Why did it print '5'?
+
+  It was printed here
+  steps-without-a-loop.js:8
+    8 │ console.log(stock);
+      │             ─────
+      │             5
+
+  `stock` became 5: 6 - 1
+  steps-without-a-loop.js:3, in take()
+    3 │ function take(n) { stock -= n; }
+      │                    ─────    ─
+      │                    6        1
+
+  `stock` became 6: 3 * 2
+  steps-without-a-loop.js:6
+    6 │ stock = stock * 2;
+      │         ─────
+      │         3
+
+  `stock` reached 3 in 2 steps: 10 - 3 - 4
+  steps-without-a-loop.js:3, in take()
+    3 │ function take(n) { stock -= n; }
+      │                    ─────    ─
+      │                    7        4
+
+  4 is written here
+  steps-without-a-loop.js:5
+    5 │ take(4);
+      │      ─
+      │      4

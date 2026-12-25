@@ -1,0 +1,20 @@
+row 0
+row 1
+
+Why did it print 'row 1'?
+
+  It was printed here
+  for-in-a-list.js:2, round 2 of the loop on line 2
+    2 │ for (const i in [10, 20]) console.log('row ' + i);
+      │                                       ──────────
+      │                                       'row 1'
+
+  '1' is a position in `[10, 20]`
+  for-in-a-list.js:2, round 2 of the loop on line 2
+    2 │ for (const i in [10, 20]) console.log('row ' + i);
+      │                 ────────
+      │                 [10, 20]
+    →  `for…in` goes through the positions, as texts. `for…of` goes through the items.
+
+  [10, 20] was made here
+  for-in-a-list.js:2

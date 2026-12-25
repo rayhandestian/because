@@ -1,0 +1,23 @@
+{ ann: 100, Bob: NaN }
+
+Why did it print 'NaN'?
+
+  It was printed here
+  added-by-mistake.js:4
+    4 │ console.log(bank);
+      │             ────
+      │             { ann: 100, Bob: NaN }
+
+  `bank.Bob` became NaN: undefined + 30
+  added-by-mistake.js:3
+    3 │ bank.Bob += 30;
+      │ ────────
+      │ undefined
+
+  This object has no `Bob`. It has `ann`.
+  added-by-mistake.js:3
+
+  It was made here
+  added-by-mistake.js:2
+    2 │ const bank = { ann: 100 };
+      │              ────────────

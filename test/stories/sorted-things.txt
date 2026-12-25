@@ -1,0 +1,21 @@
+Kai
+
+Why did it print 'Kai'?
+
+  It was printed here
+  sorted-things.js:3
+    3 │ console.log(best.n);
+      │             ──────
+      │             'Kai'
+
+  This item is { n: 'Kai', p: 4 } because `sort()` put [{…}, {…}] in this order
+  sorted-things.js:2
+    2 │ const best = [{ n: 'Kai', p: 4 }, { n: 'Moa', p: 6 }].sort((a, b) => a.p - b.p)[0];
+      │              ────────────────────────────────────────
+      │              [{…}, {…}]
+
+  'Kai' is written here
+  sorted-things.js:2
+    2 │ const best = [{ n: 'Kai', p: 4 }, { n: 'Moa', p: 6 }].sort((a, b) => a.p - b.p)[0];
+      │                    ─────
+      │                    'Kai'

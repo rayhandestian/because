@@ -1,0 +1,16 @@
+total 0
+
+Why did it print 'total 0'?
+
+  It was printed here
+  nobody-waited.js:9
+    9 │ console.log('total', await sum());
+      │                      ───────────
+      │                      0
+
+  `total` was still 0: line 6 changed it only afterwards
+  nobody-waited.js:6
+    6 │ skus.forEach(async s => { total += await price(s); });
+      │                           ───────────────────────
+    →  `forEach` does not wait for an async function; `for (const … of …)` with `await` inside
+       does.

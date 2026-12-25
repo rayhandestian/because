@@ -1,0 +1,24 @@
+NaN
+
+Why did it print 'NaN'?
+
+  It was printed here
+  spread-undefined.js:3
+    3 │ console.log(Math.max(...list.map(x => x.w)));
+      │             ───────────────────────────────
+      │             NaN
+
+  `Math.max(...list.map(x => x.w))` gave NaN
+  spread-undefined.js:3
+    →  Value 3 of the 3 it got was undefined.
+
+  This object has no `w`. It is empty.
+  spread-undefined.js:3
+    3 │ console.log(Math.max(...list.map(x => x.w)));
+      │                                       ─
+      │                                       {}
+
+  It was made here
+  spread-undefined.js:2
+    2 │ const list = [{ w: 1 }, { w: 2 }, {}];
+      │                                   ──

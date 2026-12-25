@@ -1,0 +1,15 @@
+level low
+
+Why did it print 'level low'?
+
+  It was printed here
+  timer-is-late.js:4
+    4 │ console.log(`level ${level}`);
+      │             ────────────────
+      │             'level low'
+
+  `level` was still 'low': line 3 changed it only afterwards
+  timer-is-late.js:3
+    3 │ setTimeout(() => { level = 'high'; }, 1);
+      │                    ──────────────
+    →  The function given to `setTimeout` runs later than the lines that follow it.

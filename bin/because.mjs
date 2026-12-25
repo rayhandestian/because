@@ -55,8 +55,8 @@ if (fs.statSync(entry).isDirectory() || /\.html?$/i.test(entry)) {
 }
 process.argv = [process.argv[0], entry, ...argv.slice(i + 1)];
 
-const api = install({ deps: opts.deps });
 if (opts.quiet) process.stdout.write = (x, e, cb) => { const f = typeof e === 'function' ? e : cb; if (f) f(); return true; };
+const api = install({ deps: opts.deps });
 let asked = false;
 process.on('exit', () => {
   if (asked || !opts.asks.length) return;

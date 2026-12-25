@@ -173,6 +173,7 @@ stage.addEventListener('pointerleave', () => { hoveringStage = false; });
 
 // ---- chalk lines -------------------------------------------------------------------------------------------------------
 
+const gy = (y, low) => low - 12 + (y - low) * 0.3;
 function threads(from, spans, origin) {
   const g = $('lines');
   if (!from && !origin) { g.replaceChildren(); return; }
@@ -185,7 +186,8 @@ function threads(from, spans, origin) {
     const l = lineOf(s.start);
     if (used.has(l)) continue;
     used.add(l);
-    const x = sheet.left + LEFT + (Math.min(s.end, starts[l] + lineText(l).length) - starts[l]) * cw + 3, y = sheet.top + TOP + l * LH + LH / 2;
+    // from the end of the line, so that no thread runs across the code it is about
+    const x = sheet.left + LEFT + lineText(l).trimEnd().length * cw + 6, y = sheet.top + TOP + l * LH + LH / 2;
     if (y < box.top + 4 || y > box.bottom - 4) continue;
     ends.push({ x: Math.min(x, box.right - 6), y, w: s.w });
     if (ends.length >= 5) break;
@@ -195,8 +197,10 @@ function threads(from, spans, origin) {
   ends.forEach((e, i) => {
     const p = document.createElementNS(NS, 'path');
     const narrow = matchMedia('(max-width: 900px)').matches;
-    const d = (x0 - e.x) * 0.45;
-    p.setAttribute('d', narrow ? `M${x0} ${y0} C${x0} ${(y0 + e.y) / 2} ${e.x} ${(y0 + e.y) / 2} ${e.x} ${e.y}` : `M${x0} ${y0} C${x0 - d} ${y0} ${e.x + d} ${e.y} ${e.x} ${e.y}`);
+    const d = (x0 - e.x) * 0.45, gx = box.right + 16, low = $('stage').getBoundingClientRect().bottom;
+    // from below the picture, go up between the two columns, so that the text there stays readable
+    const round = !origin && e.y > low && gy(e.y, low);
+    p.setAttribute('d', narrow ? `M${x0} ${y0} C${x0} ${(y0 + e.y) / 2} ${e.x} ${(y0 + e.y) / 2} ${e.x} ${e.y}` : round ? `M${x0} ${y0} C${x0 - (x0 - gx) * 0.5} ${y0} ${gx} ${y0 + (round - y0) * 0.35} ${gx} ${round} S${Math.min(gx, e.x + (gx - e.x) * 0.9)} ${e.y} ${e.x} ${e.y}` : `M${x0} ${y0} C${x0 - d} ${y0} ${e.x + d} ${e.y} ${e.x} ${e.y}`);
     p.setAttribute('stroke-width', i === 0 ? 2.6 : 1.7);
     p.setAttribute('opacity', i === 0 ? 1 : (0.75 * e.w).toFixed(2));
     kids.push(p);

@@ -53,12 +53,70 @@
 <article id="more">
   <section>
     <h2>Ask your own programs</h2>
-    <p>The same questions work in a terminal, for any program that Node can run. When it crashes, you get more than the place where it fell over: you get the place where the bad value came from.</p>
-    <pre class="term" id="term1"></pre>
+    <p>The same questions work in a terminal, for any program that Node can run. When it crashes, you see where the bad value came from, and not only where it did its damage.</p>
+    <pre class="term" id="term1"><span class="cmd">$ because users.js</span>
+Hello Nora!
+
+TypeError: Cannot read properties of undefined (reading 'name')
+    at greetAll (users.js:17)
+    at async users.js:20
+
+  Because:
+
+  <b>`person` was undefined</b>
+  <span class="dim">users.js:17, in greetAll(), round 2 of the loop on line 17</span>
+    <span class="dim">17 │</span> for (const person of found) console.log(`Hello ${person.name}!`);
+       <span class="dim">│</span>                                                  <span class="odd">──────</span>
+       <span class="dim">│</span>                                                  <span class="odd">undefined</span>
+
+  <b>This object has no `tariq`. It has `nora`, `Tariq`. Did you mean `Tariq`?</b>
+  <span class="dim">users.js:12, in findPerson()</span>
+    <span class="dim">12 │</span> return people[session.user];
+       <span class="dim">│</span>        <span class="val">──────</span> <span class="val">────────────</span>
+       <span class="dim">│</span>        <span class="dim">│</span>      <span class="val">'tariq'</span>
+       <span class="dim">│</span>        <span class="val">{ nora: {…}, … }</span>
+
+  <b>It was made here</b>
+  <span class="dim">users.js:6</span>
+    <span class="dim">6 │</span> const people = { nora: { name: 'Nora' }, Tariq: { name: 'Tariq' } };
+      <span class="dim">│</span>                <span class="val">────────────────────────────────────────────────────</span></pre>
     <p>You can also ask about anything it printed, or about a line that did not run:</p>
-    <pre class="term" id="term2"></pre>
-    <p>And failing tests explain themselves: <code>node --import because/register --test</code>.</p>
-    <p class="go"><a href="https://github.com/rayhandestian/because">Everything else is on GitHub</a></p>
+    <pre class="term" id="term2"><span class="cmd">$ because --why NaN report.js</span>
+Amara    56.00
+Bo       NaN
+Chidi    90.00
+
+Why did it print 'NaN'?
+
+  <b>It was printed here</b>
+  <span class="dim">report.js:22, round 2 of the loop on line 21</span>
+    <span class="dim">22 │</span> console.log(`${order.customer.padEnd(8)} ${totalOf(order).toFixed(2)}`);
+       <span class="dim">│</span>             <span class="val">──────────────────────────────────────────────────────────</span>
+       <span class="dim">│</span>             <span class="val">'Bo       NaN'</span>
+
+  <b>`total` became NaN: 80 - 80 * undefined / 100</b>
+  <span class="dim">report.js:17, in totalOf()</span>
+    <span class="dim">17 │</span> if (order.discount) total -= total * order.discount.percent / 100;
+       <span class="dim">│</span>                     <span class="val">─────</span>    <span class="val">─────</span>   <span class="odd">──────────────────────</span>
+       <span class="dim">│</span>                     <span class="val">80</span>       <span class="val">80</span>      <span class="odd">undefined</span>
+
+  <b>This object has no `percent`. It has `percentage`. Did you mean `percentage`?</b>
+  <span class="dim">report.js:17, in totalOf()</span>
+
+  <b>`order.discount` was { percentage: 10 }</b>
+  <span class="dim">report.js:17, in totalOf()</span>
+
+  <b>`load()` gave [{…}, {…}, {…}]: JSON.parse('[\n { "customer": "…')</b>
+  <span class="dim">report.js:7, in load()</span>
+    <span class="dim">7 │</span> return JSON.parse(fs.readFileSync(file, 'utf8'));
+      <span class="dim">│</span>                   <span class="val">─────────────────────────────</span>
+      <span class="dim">│</span>                   <span class="val">'[\n  { "customer": "Amar…'</span>
+
+  <b>`fs.readFileSync(file, 'utf8')` gave '[\n  { "customer": "Amara", "lines": [{ …', from outside</b>
+  <b>the program</b>
+  <span class="dim">report.js:7, in load()</span></pre>
+    <p>Failing tests can tell their story too, and so can the web page you are building: <code>because index.html</code> serves it so that you can point at things in it. To install it, use <code>npm install --global github:rayhandestian/because</code>.</p>
+    <p class="go"><a href="https://github.com/rayhandestian/because">How it works, what it cannot do, and the source</a></p>
   </section>
 </article>
 <script src="app.js" type="module"></script>

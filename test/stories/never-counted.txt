@@ -17,7 +17,7 @@ Why did it print '0 errors'?
     →  It would fit if capital letters did not count.
 
   'Error: net' is written here
-  never-counted.js:2, round 4 of the loop on line 4
+  never-counted.js:2
     2 │ const log = ['ok', 'Error: disk', 'ok', 'Error: net'];
       │                                         ────────────
       │                                         'Error: net'

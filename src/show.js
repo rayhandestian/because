@@ -1,6 +1,9 @@
 // Values in a few characters.
 
+export const UNSEEN = Symbol('not known'); // stands in for a value that can no longer be told
+
 export function show(v, max = 40) {
+  if (v === UNSEEN) return '…';
   switch (typeof v) {
     case 'string': return quote(v, max);
     case 'number': return Object.is(v, -0) ? '-0' : numberText(v);
@@ -65,7 +68,7 @@ function showObject(o, max) {
 }
 function small(v) {
   if (typeof v === 'object' && v !== null) return Array.isArray(v) ? (v.length ? '[…]' : '[]') : v instanceof Date ? show(v) : ctorName(v) && ctorName(v) !== 'Object' ? ctorName(v) : '{…}';
-  return show(v, 18);
+  return typeof v === 'function' && !isClass(v) ? 'function' : show(v, 18);
 }
 export function ctorName(o) {
   try { const p = Object.getPrototypeOf(o); return p === null ? '' : (p.constructor && p.constructor.name) || ''; } catch { return ''; }

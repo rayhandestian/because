@@ -1,0 +1,16 @@
+TypeError: t.due.getFullYear is not a function
+    at file:///home/claude/because/test/stories/date-is-a-text.js:3
+
+  Because:
+
+  `t.due` was '2024-03-01', a text, which has no `getFullYear()`
+  date-is-a-text.js:3
+    3 │ console.log(t.due.getFullYear());
+      │             ─────
+      │             '2024-03-01'
+
+  `due` became '2024-03-01': JSON.parse('"2024-03-01"')
+  date-is-a-text.js:2
+    2 │ const t = { due: JSON.parse('"2024-03-01"') };
+      │                             ──────────────
+      │                             '"2024-03-01"'

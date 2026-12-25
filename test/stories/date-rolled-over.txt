@@ -1,0 +1,29 @@
+2.3
+
+Why did it print '2.3'?
+
+  It was printed here
+  date-rolled-over.js:5
+    5 │ console.log(text);
+      │             ────
+      │             '2.3'
+
+  `text` became '2.3': 2 + '.' + (2 + 1)
+  date-rolled-over.js:4
+    4 │ const text = due.getDate() + '.' + (due.getMonth() + 1);
+      │              ─────────────          ──────────────
+      │              2                      2
+
+  `due.getDate()` gave 2
+  date-rolled-over.js:4
+
+  2024-01-31T00:00:00.000Z was made here (and changed later, on line 3)
+  date-rolled-over.js:2
+    2 │ const due = new Date(2024, 0, 31);
+      │             ─────────────────────
+
+  `due.setMonth(1)` gave 1709337600000
+  date-rolled-over.js:3
+    3 │ due.setMonth(1);
+      │ ───
+      │ 2024-03-02T00:00:00.000Z

@@ -7,7 +7,7 @@ TypeError: users.getAll is not a function
   not-a-function.js:4
     4 │ console.log(users.getAll());
       │             ─────
-      │             { list: list() }
+      │             { list: function }
 
   This object has no `getAll`. It has `list`.
   not-a-function.js:4

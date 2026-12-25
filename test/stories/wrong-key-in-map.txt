@@ -17,6 +17,3 @@ Why did it print 'undefined'?
     2 │ const ages = new Map([[1, 'one'], [2, 'two']]);
       │                      ────────────────────────
       │                      [[…], […]]
-
-  [[…], […]] was made here
-  wrong-key-in-map.js:2

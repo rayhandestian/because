@@ -1,0 +1,13 @@
+-Infinity
+
+Why did it print 'Infinity'?
+
+  It was printed here
+  maximum-of-nothing.js:3
+    3 │ console.log(Math.max(...list.map(x => x.w)));
+      │             ───────────────────────────────
+      │             -Infinity
+
+  `Math.max(...list.map(x => x.w))` gave -Infinity
+  maximum-of-nothing.js:3
+    →  It got no values at all: `Math.max` of nothing is -Infinity.

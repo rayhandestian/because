@@ -11,7 +11,7 @@ Why did it print 'NaN'?
   `numbers.join(' ')` gave '10 NaN NaN'
   map-parseint.js:4
 
-  `numbers` became [10, NaN, NaN]: texts.map(parseInt)
+  `numbers` became [10, NaN, NaN]: texts.map(…)
   map-parseint.js:3
     3 │ const numbers = texts.map(parseInt);
       │                 ─────

@@ -1,0 +1,21 @@
+third is undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  empty-at-the-time.js:8
+    8 │ console.log('third is', seen[0]);
+      │                         ───────
+      │                         undefined
+
+  `queue` has no element 2: it is empty
+  empty-at-the-time.js:3, in peek()
+    3 │ function peek(i) { return queue[i]; }
+      │                           ───── ─
+      │                           []    2
+    by way of empty-at-the-time.js:5 `seen.push(peek(2))`
+
+  It was made here
+  empty-at-the-time.js:2
+    2 │ const queue = [];
+      │               ──

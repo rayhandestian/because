@@ -1,0 +1,18 @@
+undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  thrown-out-of-the-cache.js:5
+    5 │ console.log(m.get('a'));
+      │             ──────────
+      │             undefined
+
+  `m.get('a')` gave undefined
+  thrown-out-of-the-cache.js:5
+    →  It was taken out on line 3.
+
+  Map(0) was made here
+  thrown-out-of-the-cache.js:2
+    2 │ const m = new Map();
+      │           ─────────

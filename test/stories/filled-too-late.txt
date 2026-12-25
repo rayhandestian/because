@@ -1,0 +1,20 @@
+(loading)
+
+Why did it print 'loading'?
+
+  It was printed here
+  filled-too-late.js:4
+    4 │ console.log(title(1));
+      │             ────────
+      │             '(loading)'
+
+  This is '(loading)', because `cache[id]` was undefined
+  filled-too-late.js:3, in title()
+    3 │ const title = (id) => (cache[id] ? cache[id] : '(loading)');
+      │                        ───── ──
+      │                        {}    1
+
+  `cache` was made here, still empty
+  filled-too-late.js:2
+    2 │ const cache = {};
+      │               ──

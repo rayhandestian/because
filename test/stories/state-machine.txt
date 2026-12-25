@@ -1,0 +1,30 @@
+undefined
+
+Why did it print 'undefined'?
+
+  It was printed here
+  state-machine.js:5
+    5 │ console.log(m.state);
+      │             ───────
+      │             undefined
+
+  `?.` stopped here, because `t[this.state]` was undefined
+  state-machine.js:3, in go()
+    3 │ …(e) { this.state = t[this.state]?.[e]; return this.state; } }
+      │                     ─────────────
+      │                     undefined
+
+  `this.state` was undefined, and `t` has nothing of that name
+  state-machine.js:3, in go()
+    3 │ …(e) { this.state = t[this.state]?.[e]; return this.state; } }
+      │                     ─ ──────────
+      │                     │ undefined
+      │                     { idle: {…} }
+
+  This object has no `stop`. It has `start`.
+  state-machine.js:3, in go()
+
+  It was made here
+  state-machine.js:2
+    2 │ const t = { idle: { start: 'run' } };
+      │                   ────────────────

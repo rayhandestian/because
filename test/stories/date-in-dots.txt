@@ -1,0 +1,26 @@
+NaN
+
+Why did it print 'NaN'?
+
+  It was printed here
+  date-in-dots.js:3
+    3 │ console.log(age(new Date('31.12.1985'), new Date(2026, 1, 1)));
+      │             ─────────────────────────────────────────────────
+      │             NaN
+
+  `age()` gave NaN: 2026 - NaN
+  date-in-dots.js:2, in age()
+    2 │ const age = (born, today) => today.getFullYear() - born.getFullYear();
+      │                              ───────────────────   ──────────────────
+      │                              2026                  NaN
+
+  `born.getFullYear()` gave NaN
+  date-in-dots.js:2, in age()
+
+  An invalid date was made here
+  date-in-dots.js:3
+    3 │ console.log(age(new Date('31.12.1985'), new Date(2026, 1, 1)));
+      │                          ────────────
+      │                          '31.12.1985'
+    →  JavaScript cannot read '31.12.1985' as a date. It expects year-month-day, as in
+       '2026-12-25'.
