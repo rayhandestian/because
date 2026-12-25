@@ -1,0 +1,113 @@
+// The history: a long table of small rows, one for every value the program has made.
+//
+// A row says which place in the source made the value (site), which rows it was made from (a, b, c), which row explains
+// why that code was running (k), and the value itself. Rows only ever point to earlier rows, so walking the table once
+// from front to back answers "what did this influence?", and walking the pointers answers "what is this made of?".
+//
+// The table is cut into chunks. When there are too many the oldest are let go, except for the first few, which hold how
+// the program was set up, and except for the last few rows of every site, which is where long-lived values come from.
+
+const BITS = 15;
+export const SIZE = 1 << BITS;
+const MASK = SIZE - 1;
+
+export class Trace {
+  constructor({ maxChunks = 160, keepFirst = 6, keepPerSite = 6 } = {}) {
+    this.maxChunks = maxChunks;
+    this.keepFirst = keepFirst;
+    this.keepPerSite = keepPerSite;
+    this.chunks = [];
+    this.dropFrom = keepFirst;
+    this.saved = new Map();
+    this.hits = new Int32Array(1024);
+    this.droppedHits = new Int32Array(1024);
+    this.n = 1; // row 0 means "unknown"
+    this.pool = null;
+    this.grow();
+  }
+
+  grow() {
+    const live = this.chunks.length - (this.dropFrom - this.keepFirst);
+    let c = null;
+    if (live >= this.maxChunks) c = this.drop();
+    if (!c) {
+      c = {
+        S: new Int32Array(SIZE), K: new Int32Array(SIZE), A: new Int32Array(SIZE), B: new Int32Array(SIZE), C: new Int32Array(SIZE),
+        N: new Float64Array(SIZE), T: new Uint8Array(SIZE), R: null, X: null,
+      };
+    }
+    c.R = [];
+    c.X = [0];
+    this.chunks.push(c);
+    this.cur = c;
+  }
+
+  drop() {
+    const i = this.dropFrom++;
+    const c = this.chunks[i];
+    if (!c) return null;
+    for (let j = 0; j < SIZE; j++) {
+      const s = c.S[j];
+      const nth = this.droppedHits[s]++;
+      if (this.hits[s] - nth <= this.keepPerSite) { const r = this.read(c, j, (i << BITS) + j); this.saved.set(r.id, { ...r, x: r.x }); }
+    }
+    this.chunks[i] = null;
+    if (this.saved.size > 400000) {
+      let extra = this.saved.size - 300000;
+      for (const id of this.saved.keys()) { if (extra-- <= 0) break; this.saved.delete(id); }
+    }
+    c.T.fill(0);
+    c.K.fill(0);
+    return c;
+  }
+
+  sitesUpTo(n) {
+    if (n < this.hits.length) return;
+    const m = Math.max(n + 1, this.hits.length * 2);
+    const h = new Int32Array(m); h.set(this.hits); this.hits = h;
+    const d = new Int32Array(m); d.set(this.droppedHits); this.droppedHits = d;
+  }
+
+  // Row `id` as an object, or null if it has been let go.
+  row(id) {
+    if (id <= 0 || id >= this.n) return null;
+    const c = this.chunks[id >> BITS];
+    if (!c) return this.saved.get(id) || null;
+    return this.read(c, id & MASK, id);
+  }
+  read(c, j, id) {
+    const x = c.C[j];
+    return {
+      id, site: c.S[j], k: c.K[j], a: c.A[j], b: c.B[j], c: x,
+      v: c.T[j] ? c.R[c.N[j]] : c.N[j],
+      // rows that need more than three pointers keep a list
+      get x() { const n = c.X && x > 0 && x < c.X.length ? c.X[x] : 0; return n ? c.X.slice(x + 1, x + 1 + n) : []; },
+    };
+  }
+  value(id) {
+    const c = this.chunks[id >> BITS];
+    if (!c) { const r = this.saved.get(id); return r ? r.v : undefined; }
+    const j = id & MASK;
+    return c.T[j] ? c.R[c.N[j]] : c.N[j];
+  }
+  site(id) {
+    const c = this.chunks[id >> BITS];
+    if (!c) { const r = this.saved.get(id); return r ? r.site : 0; }
+    return c.S[id & MASK];
+  }
+
+  // Visit rows in order: f(id, site, k, a, b, c, chunk). Saved rows of dropped chunks come first.
+  scan(f, from = 1) {
+    for (const [id, r] of this.saved) if (id >= from) f(id, r.site, r.k, r.a, r.b, r.c, null);
+    for (let i = from >> BITS; i < this.chunks.length; i++) {
+      const c = this.chunks[i];
+      if (!c) continue;
+      const base = i << BITS;
+      const lo = i === from >> BITS ? from & MASK : 0;
+      const hi = Math.min(SIZE, this.n - base);
+      for (let j = lo; j < hi; j++) f(base + j, c.S[j], c.K[j], c.A[j], c.B[j], c.C[j], c);
+    }
+  }
+}
+
+export { BITS, MASK };
